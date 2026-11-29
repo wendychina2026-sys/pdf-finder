@@ -309,15 +309,23 @@ public class MarkActivity extends BaseActivity {
             sgd = new android.view.ScaleGestureDetector(c, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
                     lastFx = d.getFocusX();
+                    lastFy = d.getFocusY();
                     return true;
                 }
                 @Override public boolean onScale(android.view.ScaleGestureDetector d) {
                     float old = scale;
                     float ns = Math.max(1f, Math.min(MAX, old * d.getScaleFactor()));
-                    float fx = d.getFocusX();
+                    float fx = d.getFocusX(), fy = d.getFocusY();
                     float cx = (lastFx - tx) / old;         // point of the page under the fingers
+                    // same for up-down: keep the spot under the fingers there (the list is scaled from its top edge,
+                    // so it has to be scrolled by the difference or the zoom would grow from the top of the screen)
+                    float dy = lastFy / old - fy / ns;
                     lastFx = fx;
+                    lastFy = fy;
                     apply(ns, fx - cx * ns);
+                    View child = getChildAt(0);
+                    if (child instanceof android.widget.ListView && Math.abs(dy) >= 1f)
+                        ((android.widget.ListView) child).scrollListBy(Math.round(dy));
                     return true;
                 }
             });
