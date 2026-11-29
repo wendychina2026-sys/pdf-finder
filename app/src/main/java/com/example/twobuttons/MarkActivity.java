@@ -13,6 +13,7 @@ import android.os.ParcelFileDescriptor;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -32,7 +33,7 @@ public class MarkActivity extends BaseActivity {
     private String path;
     private ParcelFileDescriptor pfd;
     private PdfRenderer renderer;
-    private final LruCache<Integer, Bitmap> cache = new LruCache<>(4);
+    private final LruCache<Integer, Bitmap> cache = new LruCache<>(3);
     private MarkStore store;
     private Map<Integer, String> marks;
     private PageAdapter pageAdapter;
@@ -110,7 +111,10 @@ public class MarkActivity extends BaseActivity {
             refreshInfo();
         }
         root.addView(hint, wide);
-        root.addView(pages, new LinearLayout.LayoutParams(
+        ZoomLayout zoom = new ZoomLayout(this);
+        zoom.addView(pages, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(zoom, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
@@ -281,7 +285,7 @@ public class MarkActivity extends BaseActivity {
         Bitmap b = cache.get(index);
         if (b != null) return b;
         PdfRenderer.Page page = renderer.openPage(index);
-        int w = getResources().getDisplayMetrics().widthPixels;
+        int w = (int) (getResources().getDisplayMetrics().widthPixels * 1.5f);   // extra pixels so a zoomed page stays sharp
         int h = (int) ((float) w * page.getHeight() / page.getWidth());
         b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         b.eraseColor(Color.WHITE);
@@ -289,6 +293,95 @@ public class MarkActivity extends BaseActivity {
         page.close();
         cache.put(index, b);
         return b;
+    }
+
+    /** Pinch to zoom the page list (1x - 3x), drag sideways while zoomed; vertical scrolling stays the list's own. */
+    static class ZoomLayout extends FrameLayout {
+        private static final float MAX = 3f;
+        private final android.view.ScaleGestureDetector sgd;
+        private final int slop;
+        private float scale = 1f, tx = 0f, lastFx, lastFy, downX, downY, lastX;
+        private boolean panning;
+
+        ZoomLayout(Context c) {
+            super(c);
+            slop = android.view.ViewConfiguration.get(c).getScaledTouchSlop();
+            sgd = new android.view.ScaleGestureDetector(c, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScaleBegin(android.view.ScaleGestureDetector d) {
+                    lastFx = d.getFocusX();
+                    return true;
+                }
+                @Override public boolean onScale(android.view.ScaleGestureDetector d) {
+                    float old = scale;
+                    float ns = Math.max(1f, Math.min(MAX, old * d.getScaleFactor()));
+                    float fx = d.getFocusX();
+                    float cx = (lastFx - tx) / old;         // point of the page under the fingers
+                    lastFx = fx;
+                    apply(ns, fx - cx * ns);
+                    return true;
+                }
+            });
+        }
+
+        private void apply(float ns, float ntx) {
+            View child = getChildAt(0);
+            if (child == null) return;
+            scale = ns;
+            float w = getWidth();
+            tx = scale <= 1f ? 0f : Math.max(w - w * scale, Math.min(0f, ntx));
+            child.setPivotX(0f);
+            child.setPivotY(0f);
+            child.setScaleX(scale);
+            child.setScaleY(scale);
+            child.setTranslationX(tx);
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            int h = scale <= 1f ? ViewGroup.LayoutParams.MATCH_PARENT : (int) Math.ceil(getHeight() / scale) + 1;
+            if (lp.height != h) { lp.height = h; child.setLayoutParams(lp); }
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+            sgd.onTouchEvent(ev);
+            return super.dispatchTouchEvent(ev);
+        }
+
+        @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = lastX = ev.getX();
+                    downY = ev.getY();
+                    panning = false;
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    return true;                                  // two fingers = pinch, not list scroll
+                case MotionEvent.ACTION_MOVE:
+                    if (ev.getPointerCount() > 1) return true;
+                    float dx = ev.getX() - downX, dy = ev.getY() - downY;
+                    if (scale > 1f && Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy)) {
+                        panning = true;
+                        lastX = ev.getX();
+                        return true;
+                    }
+                    break;
+            }
+            return false;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent ev) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && ev.getPointerCount() == 1 && panning) {
+                apply(scale, tx + (ev.getX() - lastX));
+                lastX = ev.getX();
+            } else if (ev.getActionMasked() == MotionEvent.ACTION_POINTER_UP) {
+                int i = ev.getActionIndex() == 0 ? 1 : 0;
+                lastX = ev.getX(i);
+                panning = true;                                     // finger left after a pinch: keep panning with the other
+            }
+            return true;
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            apply(scale, tx);
+        }
     }
 
     // Row: label / page image with "Mark as X" tag top-left and star top-right
@@ -318,9 +411,10 @@ public class MarkActivity extends BaseActivity {
 
             tag = new TextView(c);
             tag.setTextColor(Color.WHITE);
+            tag.setShadowLayer(3f, 0f, 0f, 0xFF1B5E20);
             tag.setTypeface(null, Typeface.BOLD);
             tag.setTextSize(14);
-            tag.setBackgroundColor(0xCC2E7D32);
+            tag.setBackgroundColor(0x662E7D32);   // see-through: the page text behind stays readable
             tag.setPadding(16, 8, 16, 8);
             FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
