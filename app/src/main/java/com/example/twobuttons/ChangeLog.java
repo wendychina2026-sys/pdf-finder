@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "Card category on New Case upload card",
+            "The upload card now shows \"Card category\" in its details, and Edit has \"General Card Category Name\" (shown when the matter is General Document Vault; a change asks first)."),
         new Entry("4 Dec 2026", "New Case upload card is simpler",
             "The file card in Upload Legal Document no longer shows the type / size line, the date or the File name row."),
         new Entry("4 Dec 2026", "New Case: files move only when you save",

@@ -3000,8 +3000,12 @@ public class NewCaseActivity extends BaseActivity {
         final String stem = ext.isEmpty() ? shown : shown.substring(0, shown.length() - ext.length());
         LinearLayout f = LegalUi.form(this);
         EditText name = LegalUi.text(this, f, "Document name / caption", stem);
+        Pend pe0 = pendInfo.get(pickedUris.get(idx).toString());
+        final DocEdit.GenCatField gcf = new DocEdit.GenCatField(this, f, pe0 == null ? "" : pe0.genCat);
         CategoryPicker cp = new CategoryPicker(this, f, m[0]);
         MatterPicker mp = new MatterPicker(this, f, m[1], m[2]);
+        gcf.setShown(mp.isGeneral());
+        mp.onMatterChange(() -> gcf.setShown(mp.isGeneral()));
         if (DocFileCard.kind(shown) == 0) {
             LinearLayout chip = LegalUi.chipButton(this, "Edit PDF pages (add / remove)",
                     IconPalette.pick(this, 0xFFE65100, 0xFFFFB74D), R.drawable.ic_edit);
@@ -3041,6 +3045,7 @@ public class NewCaseActivity extends BaseActivity {
                 if (mt.equals(MatterPicker.CREATE_NEW)) m[1] = THIS_NEW;
                 else if (mt.isEmpty() || mt.equals(MatterPicker.VAULT)) m[1] = GENERAL_NAME;
                 if (!pendInfo.containsKey(key0)) pendInfo.put(key0, new Pend());
+                pendInfo.get(key0).genCat = GENERAL_NAME.equals(m[1]) ? gcf.value() : "";
                 if (GENERAL_NAME.equals(m[1])) vaultSaved = true;
                 renderFiles();
                 return true;
@@ -3053,6 +3058,7 @@ public class NewCaseActivity extends BaseActivity {
                     d.category = m[0];
                     d.caseName = mt;
                     d.stage = sg;
+                    if (mp.isGeneral()) d.genCat = gcf.value();
                     ls.saveDoc(d);
                     break;
                 }
@@ -3083,6 +3089,8 @@ public class NewCaseActivity extends BaseActivity {
             info.date = m[4];
             info.fileName = m.length > 5 ? m[5] : "";
             info.uri = pickedUris.get(i);
+            Pend pe = pendInfo.get(pickedUris.get(i).toString());
+            if (pe != null && GENERAL_NAME.equals(m[1])) info.genCat = pe.genCat;    // "Card category" row
             info.hideMeta = true;           // no type / size / date in the New Case list
             info.hideFileName = true;
             DocFileCard.Actions act = new DocFileCard.Actions();
