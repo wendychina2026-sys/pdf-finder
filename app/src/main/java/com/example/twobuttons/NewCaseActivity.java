@@ -164,6 +164,62 @@ public class NewCaseActivity extends BaseActivity {
     private final java.util.Map<String, String> markerFiles = new java.util.HashMap<>();
     /** Uris of documents saved with "Create new case": they join this case when it is created. */
     private final List<String> pendingNewCaseDocs = new ArrayList<>();
+
+    /** Details of an uploaded document that is NOT saved yet: files move / Vault entry is made on Done / Create Case. */
+    private static final class Pend {
+        int wholeMode;
+        String wholeRange = "";
+        String genCat = "";
+        String[] notes = new String[0];
+    }
+    /** Primary uri of every uploaded document still waiting to be saved. */
+    private final java.util.Map<String, Pend> pendInfo = new java.util.LinkedHashMap<>();
+
+    private void rekeyPend(String oldKey, String newKey) {
+        if (oldKey.equals(newKey)) return;
+        Pend p = pendInfo.remove(oldKey);
+        if (p != null) pendInfo.put(newKey, p);
+    }
+
+    /** A file made by our own camera flow that still sits in the temporary folder (null otherwise). */
+    private File ownStaged(Uri u) {
+        try {
+            if (u == null || !(getPackageName() + ".fileprovider").equals(u.getAuthority())) return null;
+            String p = u.getPath();
+            if (p == null || !p.startsWith("/root/")) return null;
+            File f = new File(p.substring(5));
+            File st = PdfTools.stageDir(this);
+            if (f.isFile() && f.getCanonicalPath().startsWith(st.getCanonicalPath() + File.separator)) return f;
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /**
+     * Makes sure markerFiles knows the real file behind pu WITHOUT touching the data folder: a reachable file is
+     * used where it is, a temporary camera file where it is, a stream-only file is copied to the temporary folder.
+     */
+    private boolean ensureStaged(Uri pu) {
+        if (markerFiles.containsKey(pu.toString())) return true;
+        File own = ownStaged(pu);
+        if (own != null) { markerFiles.put(pu.toString(), own.getAbsolutePath()); return true; }
+        File inPlace = DataFolder.localOriginal(this, pu);
+        if (inPlace != null) { markerFiles.put(pu.toString(), inPlace.getAbsolutePath()); return true; }
+        File cp = DataFolder.importFile(this, pu, PdfTools.stageDir(this));
+        if (cp == null) return false;
+        markerFiles.put(pu.toString(), cp.getAbsolutePath());
+        DataFolder.registerOriginal(this, pu, cp);   // original removed when the document is really saved
+        return true;
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (isFinishing()) {       // whatever was never saved leaves no trace
+            try {
+                File[] l = PdfTools.stageDir(this).listFiles();
+                if (l != null) for (File f : l) f.delete();
+            } catch (Exception ignored) { }
+        }
+    }
     /** Lead file of the latest card saved to the General Document Vault from this page: Additional details > Notes is that card's note. */
     private String vaultCardPath = "";
 
@@ -387,7 +443,7 @@ public class NewCaseActivity extends BaseActivity {
         progRest.requestLayout();
         if (vaultSaved) {                       // reference document saved: nothing is mandatory any more
             boolean none = done == 0;
-            progressText.setText("Document saved to Vault");
+            progressText.setText("Document ready - tap Done to save it to the Vault");
             remainText.setText(none ? "Case details are optional - tap Done to finish"
                     : "Case details are optional");
             if (createBtn != null) createBtn.setText(none ? "Done" : "+  Create Case");
@@ -1651,22 +1707,13 @@ public class NewCaseActivity extends BaseActivity {
             String matterName = matterSel[0].equals(general) || newCase ? "General Document Vault" : matterSel[0];
             String shownMatter = newCase ? "This new case" : matterName;
             if (autoCat[0]) catSel[0] = markedCategory(marks);
-            // a picked file is used in place (moved on save); only a stream-only file is copied into the Documents folder
+            // nothing is moved or copied into the data folder here: that happens only on Done / Create Case.
+            // A picked file is used where it is; only a stream-only file is copied to a temporary folder.
             for (Uri pu : dlgUris) {
-                if (markerFiles.containsKey(pu.toString())) continue;
-                File inPlace = DataFolder.localOriginal(this, pu);
-                if (inPlace != null) {          // reachable file: used where it is, moved into the app folder on save
-                    markerFiles.put(pu.toString(), inPlace.getAbsolutePath());
-                    continue;
-                }
-                File docsDir = DataFolder.documentsDir(this);
-                File cp = docsDir == null ? null : DataFolder.importFile(this, pu, docsDir);
-                if (cp == null) {
-                    Toast.makeText(this, "Could not copy this file into the app folder", Toast.LENGTH_LONG).show();
+                if (!ensureStaged(pu)) {
+                    Toast.makeText(this, "Could not read this file", Toast.LENGTH_LONG).show();
                     return false;
                 }
-                markerFiles.put(pu.toString(), cp.getAbsolutePath());
-                DataFolder.registerOriginal(this, pu, cp);   // original removed when the document is saved
             }
             // a multi-page PDF with no marked page and one category: ask how its pages should be marked
             if (matterSel[0].equals(general) && wholeMode[0] < 0 && !catSel[0].isEmpty() && !catSel[0].equals(MULTIPLE)) {
@@ -1732,13 +1779,13 @@ public class NewCaseActivity extends BaseActivity {
             // a file saved from the marker leaves its original place and lives in the app's folder from now on.
             // New case: nothing moves yet. The files stay where they are until the case is really created
             // (Create Case), or the user keeps them as General documents.
-            if (!newCase) vaultMove(group, catSel[0], matterSel[0].equals(general), wholeMode[0], wholeRange[0]);
-            for (int ni = 0; ni < group.size(); ni++) {      // file notes go where the Document Vault file row reads them
-                String np = markerFiles.get(group.get(ni).toString());
-                if (np != null && groupNotes[ni] != null && !groupNotes[ni].isEmpty())
-                    getSharedPreferences("doc_notes", MODE_PRIVATE).edit().putString("file:" + np, groupNotes[ni]).apply();
-            }
             Uri first = group.get(0);
+            Pend pnd = new Pend();         // file move, notes and the Vault entry wait for Done / Create Case
+            pnd.wholeMode = wholeMode[0];
+            pnd.wholeRange = wholeRange[0] == null ? "" : wholeRange[0];
+            pnd.genCat = matterSel[0].equals(general) && genSel[0] != null ? genSel[0] : "";
+            pnd.notes = groupNotes;
+            pendInfo.put(first.toString(), pnd);
             List<Uri> rest = new ArrayList<>(group.subList(1, group.size()));
             String shown = base + extOf(displayName(first));
             String today = new SimpleDateFormat("dd MMM yyyy", Locale.US).format(new Date());
@@ -1748,25 +1795,7 @@ public class NewCaseActivity extends BaseActivity {
             pickedMore.add(rest);
             pickedNames.add(shown);
             pickedMeta.add(new String[]{catSel[0], shownMatter, stageSel[0], total, today, fname});
-            if (!newCase) {          // new case: the Vault entry is made when the case is created
-                LegalStore.Doc d = new LegalStore.Doc();
-                d.name = shown;
-                d.caseName = matterName;
-                d.category = catSel[0];
-                d.stage = stageSel[0];
-                if (matterSel[0].equals(general)) d.genCat = genSel[0];     // asked only for a NEW General card
-                d.uri = first.toString();
-                for (Uri r : rest) d.more.add(r.toString());
-                d.fileName = fname;
-                d.size = total;
-                d.date = today;
-                ls.saveDoc(d);
-            }
-            if (matterSel[0].equals(general)) {
-                String lead = markerFiles.get(first.toString());
-                vaultCardPath = lead == null ? "" : lead;
-                mirrorNoteToVaultCard();            // Notes already typed on this page belong to the card just saved
-            }
+            // the Vault entry is made (and the files moved) only on Done / Create Case, see commitPicked()
             if (matterSel[0].equals(general)) { vaultSaved = true; missing(); relaxRequiredLabels(findViewById(android.R.id.content)); }
             dlgUris.clear();
             renderFiles();
@@ -2089,7 +2118,7 @@ public class NewCaseActivity extends BaseActivity {
 
     /** Camera: any number of photos in a row (each can be deleted), then the user picks PDF or image. */
     private void takePhoto() {
-        flow.start(true, new PhotoFlow.Result() {
+        flow.start(true, true, new PhotoFlow.Result() {
             @Override public void images(List<File> files) {
                 List<Uri> u = new ArrayList<>();
                 for (File f : files) u.add(PhotoFlow.uri(NewCaseActivity.this, f));
@@ -2125,6 +2154,7 @@ public class NewCaseActivity extends BaseActivity {
             File moved = DataFolder.moveIntoDocuments(this, new File(oldPath));
             if (moved == null) continue;
             new MarkStore(this).move(this, oldPath, moved.getAbsolutePath());
+            DataFolder.rekeyPending(this, new File(oldPath), moved);
             // no page marked yet: mark by the choice made (all pages / listed pages / later)
             MarkStore ms = new MarkStore(this);
             String mp2 = moved.getAbsolutePath();
@@ -2149,6 +2179,7 @@ public class NewCaseActivity extends BaseActivity {
 
     /** True while some uploaded file only waits for the new case: nothing was moved or saved for it yet. */
     private boolean hasUncommitted() {
+        if (!pendInfo.isEmpty()) return true;
         for (String[] m : pickedMeta) if (m != null && THIS_NEW.equals(m[1])) return true;
         return false;
     }
@@ -2158,7 +2189,9 @@ public class NewCaseActivity extends BaseActivity {
         String[] m = pickedMeta.get(idx);
         List<Uri> group = groupOf(idx);
         String oldPrimary = pickedUris.get(idx).toString();
-        vaultMove(group, m[0], general, 0, "");
+        Pend pd = pendInfo.remove(oldPrimary);
+        for (Uri gu : group) ensureStaged(gu);
+        vaultMove(group, m[0], general, pd == null ? 0 : pd.wholeMode, pd == null ? "" : pd.wholeRange);
         pickedUris.set(idx, group.get(0));
         pickedMore.set(idx, new ArrayList<>(group.subList(1, group.size())));
         m[1] = matter;
@@ -2177,17 +2210,48 @@ public class NewCaseActivity extends BaseActivity {
         for (int k = 1; k < group.size(); k++) d.more.add(group.get(k).toString());
         d.fileName = m[5];
         d.size = m[3];
+        if (general && pd != null && !pd.genCat.isEmpty()) d.genCat = pd.genCat;     // asked only for a NEW General card
         ls.saveDoc(d);
+        if (pd != null) {           // file notes go where the Document Vault file row reads them
+            for (int ni = 0; ni < group.size() && ni < pd.notes.length; ni++) {
+                String np = markerFiles.get(group.get(ni).toString());
+                if (np != null && pd.notes[ni] != null && !pd.notes[ni].isEmpty())
+                    getSharedPreferences("doc_notes", MODE_PRIVATE).edit().putString("file:" + np, pd.notes[ni]).apply();
+            }
+        }
         pendingNewCaseDocs.remove(oldPrimary);
-        if (general) vaultSaved = true;
+        if (general) {
+            vaultSaved = true;
+            String lead = markerFiles.get(group.get(0).toString());
+            vaultCardPath = lead == null ? "" : lead;
+            mirrorNoteToVaultCard();            // Notes typed on this page belong to the card just saved
+        }
+    }
+
+    /** Done / Create Case: every uploaded document still waiting is moved into the app folder and saved to its matter. */
+    private void commitAllPending() {
+        for (int i = 0; i < pickedUris.size(); i++) {
+            if (!pendInfo.containsKey(pickedUris.get(i).toString())) continue;
+            String mt = pickedMeta.get(i)[1];
+            if (mt == null || mt.isEmpty() || mt.equals(THIS_NEW) || mt.equals(MatterPicker.VAULT)
+                    || mt.equals(MatterPicker.CREATE_NEW)) mt = GENERAL_NAME;
+            commitPicked(i, mt, mt.equals(GENERAL_NAME));
+        }
     }
 
     /** Every uploaded file becomes a General Vault document (wrong "Attach to matter" put right in one tap). */
     private void setAllGeneral() {
         for (int i = 0; i < pickedUris.size(); i++) {
             String[] m = pickedMeta.get(i);
-            if (m != null && m.length > 1 && !m[1].isEmpty() && !GENERAL_NAME.equals(m[1])) commitPicked(i, GENERAL_NAME, true);
+            if (m != null && m.length > 1 && !m[1].isEmpty() && !GENERAL_NAME.equals(m[1])) {
+                m[1] = GENERAL_NAME;           // files move on Done, not now
+                String key = pickedUris.get(i).toString();
+                if (!pendInfo.containsKey(key)) pendInfo.put(key, new Pend());
+                vaultSaved = true;
+            }
         }
+        missing();
+        relaxRequiredLabels(findViewById(android.R.id.content));
         renderFiles();
         refresh();
         Toast.makeText(this, "All files are now General documents", Toast.LENGTH_SHORT).show();
@@ -2197,10 +2261,11 @@ public class NewCaseActivity extends BaseActivity {
     private void confirmLeave() {
         if (!hasUncommitted()) { finish(); return; }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Case not created")
-                .setMessage("The files added for this new case are not saved yet and have not been moved. "
-                        + "Keep them as General documents?")
-                .setPositiveButton("Keep as General", (d, w) -> {
+                .setTitle("Files not saved")
+                .setMessage("The uploaded files are not saved yet and have not been moved. "
+                        + "Save them now? (Files meant for a case that was not created are saved as General documents.)")
+                .setPositiveButton("Save files", (d, w) -> {
+                    commitAllPending();
                     for (int i = 0; i < pickedUris.size(); i++) {
                         if (THIS_NEW.equals(pickedMeta.get(i)[1])) commitPicked(i, GENERAL_NAME, true);
                     }
@@ -2840,6 +2905,7 @@ public class NewCaseActivity extends BaseActivity {
             // not every provider offers a persistable grant; the file still shows in the list
         }
         if (replaceIdx >= 0 && replaceIdx < pickedUris.size()) {
+            rekeyPend(pickedUris.get(replaceIdx).toString(), uri.toString());
             pickedUris.set(replaceIdx, uri);
             // keep the caption the user typed, take the new file's extension and size
             String oldCap = DocFileCard.stem(pickedNames.get(replaceIdx));
@@ -2903,6 +2969,7 @@ public class NewCaseActivity extends BaseActivity {
     private void applyGroup(int idx, List<Uri> files) {
         String oldPrimary = pickedUris.get(idx).toString();
         Uri first = files.get(0);
+        rekeyPend(oldPrimary, first.toString());
         pickedUris.set(idx, first);
         pickedMore.set(idx, new ArrayList<>(files.subList(1, files.size())));
         pickedNames.set(idx, DocFileCard.stem(pickedNames.get(idx)) + extOf(displayName(first)));
@@ -2940,6 +3007,7 @@ public class NewCaseActivity extends BaseActivity {
                     IconPalette.pick(this, 0xFFE65100, 0xFFFFB74D), R.drawable.ic_edit);
             chip.setOnClickListener(v -> PdfPageEditor.open(this, flow, pickedUris.get(idx), neu -> {
                 updateStoredDoc(pickedUris.get(idx), neu);
+                rekeyPend(pickedUris.get(idx).toString(), neu.toString());
                 pickedUris.set(idx, neu);
                 m[3] = PdfTools.sizeLabel(this, neu);
                 m[5] = PdfTools.fileName(this, neu);
@@ -2964,12 +3032,16 @@ public class NewCaseActivity extends BaseActivity {
             String mt = mp.matter();
             String sg = mp.stage();
             pickedNames.set(idx, neu);
-            boolean wasWaiting = THIS_NEW.equals(m[1]);
+            String key0 = pickedUris.get(idx).toString();
+            boolean waiting = THIS_NEW.equals(m[1]) || pendInfo.containsKey(key0);
             m[0] = cp.get();
             m[1] = mt;
             m[2] = sg;
-            if (wasWaiting && !mt.equals(THIS_NEW) && !mt.equals(MatterPicker.CREATE_NEW)) {
-                commitPicked(idx, mt, mt.equals(GENERAL_NAME));      // matter fixed later: files move only now
+            if (waiting) {          // not saved yet: only the details change, the files move on Done / Create Case
+                if (mt.equals(MatterPicker.CREATE_NEW)) m[1] = THIS_NEW;
+                else if (mt.isEmpty() || mt.equals(MatterPicker.VAULT)) m[1] = GENERAL_NAME;
+                if (!pendInfo.containsKey(key0)) pendInfo.put(key0, new Pend());
+                if (GENERAL_NAME.equals(m[1])) vaultSaved = true;
                 renderFiles();
                 return true;
             }
@@ -3036,6 +3108,7 @@ public class NewCaseActivity extends BaseActivity {
             act.delete = () -> PickerDialogs.confirm(this, "Delete file?",
                     "\"" + pickedNames.get(idx) + "\" will be removed from this case.",
                     "Delete", () -> {
+                        pendInfo.remove(pickedUris.get(idx).toString());
                         pickedUris.remove(idx);
                         pickedMore.remove(idx);
                         pickedNames.remove(idx);
@@ -3945,7 +4018,8 @@ public class NewCaseActivity extends BaseActivity {
                     Toast.LENGTH_LONG).show();
             return;
         }
-        if (vaultSaved && doneCount() == 0) {   // only a reference document: it is already in the Vault
+        if (vaultSaved && doneCount() == 0) {   // only a reference document: saved to the Vault now
+            commitAllPending();
             Toast.makeText(this, "Document saved in Document Vault", Toast.LENGTH_SHORT).show();
             finish();
             return;
@@ -3999,6 +4073,7 @@ public class NewCaseActivity extends BaseActivity {
         for (int pi = 0; pi < pickedUris.size(); pi++) {        // files that waited for this case: move and attach now
             if (THIS_NEW.equals(pickedMeta.get(pi)[1])) commitPicked(pi, c.title(), false);
         }
+        commitAllPending();             // documents for other matters / General: moved and saved now
         if (!pendingNewCaseDocs.isEmpty()) {
             LegalStore docStore = new LegalStore(this);
             for (LegalStore.Doc pd : docStore.docs()) {

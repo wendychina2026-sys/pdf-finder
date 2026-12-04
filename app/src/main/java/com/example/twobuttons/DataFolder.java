@@ -376,6 +376,21 @@ final class DataFolder {
         } catch (Exception ignored) { }
     }
 
+    /** A stored copy was moved to another path: its pending original (removed on save) and origin follow it. */
+    static void rekeyPending(Context c, File oldStored, File newStored) {
+        try {
+            if (oldStored == null || newStored == null || oldStored.equals(newStored)) return;
+            String ok = oldStored.getAbsolutePath(), nk = newStored.getAbsolutePath();
+            SharedPreferences sp = c.getSharedPreferences(PENDING, Context.MODE_PRIVATE);
+            String v = sp.getString(ok, null);
+            if (v == null) return;
+            sp.edit().remove(ok).putString(nk, v).apply();
+            SharedPreferences og = c.getSharedPreferences(ORIGINS, Context.MODE_PRIVATE);
+            String o = og.getString(ok, null);
+            if (o != null) og.edit().remove(ok).putString(nk, o).apply();
+        } catch (Exception ignored) { }
+    }
+
     /** The user saved these documents (their app-folder uris): remove the originals they were copied from. */
     static void releaseFor(Context c, java.util.Collection<String> savedUris) {
         try {

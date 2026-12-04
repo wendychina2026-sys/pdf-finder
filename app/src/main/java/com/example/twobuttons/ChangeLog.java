@@ -18,6 +18,9 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "New Case: files move only when you save",
+            "Upload Legal Document > Save to Vault no longer moves or copies the file. The file stays where it is until you tap Done (general documents) or Create Case.",
+            "Photos taken from Add file are kept in a temporary folder and reach the data folder only on Done / Create Case. Going back asks whether to save or discard; discarding leaves your original files untouched."),
         new Entry("1 Nov 2026", "New Case Notes now fill the Vault card note",
             "When a document is saved to the General Document Vault from the New Case page, whatever is written in Additional details > Notes becomes that card's own note (notes icon on the card).",
             "It works whether the notes are typed before or after Save to Vault, and keeps following the box while the page is open. With more than one card saved in the same visit, the latest card gets the note.",

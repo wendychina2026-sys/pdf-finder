@@ -31,8 +31,19 @@ import java.util.Locale;
 final class PdfTools {
     private PdfTools() {}
 
+    /** Temporary folder for files that are not saved yet (nothing is written to the data folder until the user saves). */
+    static File stageDir(Context c) {
+        File d = new File(c.getCacheDir(), "upload_stage");
+        d.mkdirs();
+        return d;
+    }
+
     static File newFile(Context c, String prefix, String ext) {
-        File dir = DataFolder.dir("Photos", c.getExternalFilesDir("case_photos"));
+        return newFile(c, prefix, ext, false);
+    }
+
+    static File newFile(Context c, String prefix, String ext, boolean staged) {
+        File dir = staged ? stageDir(c) : DataFolder.dir("Photos", c.getExternalFilesDir("case_photos"));
         if (dir == null) dir = c.getCacheDir();
         dir.mkdirs();
         return new File(dir, prefix + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date()) + ext);
@@ -82,8 +93,12 @@ final class PdfTools {
     }
 
     static File makePdf(Context c, List<File> shots) throws IOException {
+        return makePdf(c, shots, false);
+    }
+
+    static File makePdf(Context c, List<File> shots, boolean staged) throws IOException {
         PDFBoxResourceLoader.init(c.getApplicationContext());
-        File out = newFile(c, "Scan_", ".pdf");
+        File out = newFile(c, "Scan_", ".pdf", staged);
         PDDocument doc = new PDDocument();
         try {
             addImagePages(doc, shots);

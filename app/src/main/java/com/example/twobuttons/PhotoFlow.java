@@ -42,6 +42,7 @@ final class PhotoFlow {
     private final Map<File, Bitmap> thumbs = new HashMap<>();
     private File cur;
     private boolean askFormat;
+    private boolean staged;
     private Result result;
 
     PhotoFlow(Activity a, int req) {
@@ -54,6 +55,12 @@ final class PhotoFlow {
     }
 
     void start(boolean askFormat, Result r) {
+        start(askFormat, false, r);
+    }
+
+    /** staged: photos / PDF are kept in a temporary folder, not in the data folder, until the caller saves them. */
+    void start(boolean askFormat, boolean staged, Result r) {
+        this.staged = staged;
         for (File f : shots) f.delete();
         shots.clear();
         thumbs.clear();
@@ -78,7 +85,7 @@ final class PhotoFlow {
 
     private void shoot() {
         try {
-            cur = PdfTools.newFile(a, "Photo_", ".jpg");
+            cur = PdfTools.newFile(a, "Photo_", ".jpg", staged);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, uri(a, cur));
             i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -207,7 +214,7 @@ final class PhotoFlow {
         Toast.makeText(a, "Making PDF...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                final File out = PdfTools.makePdf(a, src);
+                final File out = PdfTools.makePdf(a, src, staged);
                 for (File f : src) f.delete();
                 a.runOnUiThread(() -> {
                     shots.clear();
