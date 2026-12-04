@@ -1200,6 +1200,7 @@ public class MarkedFilesActivity extends BaseActivity {
             info.matter = (m.isEmpty() || m.equals(MatterPicker.VAULT)) ? "General Document Vault" : m;
             info.matchNote = matchNote(it, search.getText().toString().trim().toLowerCase(Locale.ROOT));
             info.hideMeta = true;       // type, size and date are in the (i) dialog
+            info.hideFileName = true;   // file name is in the (i) dialog too
             info.notesFilled = !cardNote(it).isEmpty() || !caseNote(it).isEmpty();
             if (!it.extras.isEmpty()) info.count = 1 + it.extras.size();
             int n = it.marks.size();

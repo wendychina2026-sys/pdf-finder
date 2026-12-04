@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "No File name row on Document Vault cards",
+            "The File name row is gone from the opened Document Vault card; the file name stays in the (i) File information dialog."),
         new Entry("4 Dec 2026", "Document Category no longer pre-selected",
             "In Upload Legal Document the Document Category starts empty (nothing ticked in the list). Closing the list without choosing leaves it empty; a file saved with no category is stored as \"Other\"."),
         new Entry("4 Dec 2026", "Keyboard flow in Upload Legal Document and Edit",
