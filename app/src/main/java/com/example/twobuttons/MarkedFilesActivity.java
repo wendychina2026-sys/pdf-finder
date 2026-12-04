@@ -965,7 +965,7 @@ public class MarkedFilesActivity extends BaseActivity {
         TextView nm = CaseViews.text(this, it.grouped ? (it.label.isEmpty() ? f.getName() : it.label) : (it.refName.isEmpty() ? f.getName() : it.refName), 15, AppTheme.text(this), true);
         nm.setPadding(CaseViews.dp(this, 10), 0, 0, 0);
         head.addView(nm, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        box.addView(head);
+        // (no icon + name heading: the name is already the first row below)
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -985,7 +985,6 @@ public class MarkedFilesActivity extends BaseActivity {
         infoRow(card, "Last edited", df.format(new java.util.Date(f.lastModified())));
         int n = it.marks.size();
         if (k == 0) infoRow(card, "Marked pages", n + (it.total >= 0 ? " of " + it.total : ""));
-        infoRow(card, "Now at", f.getAbsolutePath());
         String from = DataFolder.originOf(this, f);
         infoRow(card, "Moved from", from.isEmpty() ? "Not recorded (added before this was tracked, or created in the app)" : from);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -993,7 +992,7 @@ public class MarkedFilesActivity extends BaseActivity {
         clp.topMargin = CaseViews.dp(this, 10);
         box.addView(card, clp);
 
-        TextView pl = CaseViews.text(this, "Full path", 11, AppTheme.sub(this), true);
+        TextView pl = CaseViews.text(this, "Full path - Now at", 11, AppTheme.sub(this), true);
         pl.setPadding(0, CaseViews.dp(this, 10), 0, CaseViews.dp(this, 2));
         box.addView(pl);
         TextView pt = CaseViews.text(this, it.path, 12, AppTheme.text(this), false);

@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "Simpler File information dialog",
+            "The (i) dialog no longer repeats the file icon + name at the top or the \"Now at\" row. The path block below is now labelled \"Full path - Now at\"."),
         new Entry("4 Dec 2026", "No File name row on Document Vault cards",
             "The File name row is gone from the opened Document Vault card; the file name stays in the (i) File information dialog."),
         new Entry("4 Dec 2026", "Document Category no longer pre-selected",
