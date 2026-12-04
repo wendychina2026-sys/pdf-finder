@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -90,6 +91,8 @@ public class MarkedFilesActivity extends BaseActivity {
     private ListView listView;
     private TextView status;
     private EditText search;
+    private TextView filterBadge;
+    private final java.util.Map<String, java.util.Set<String>> facetSel = new java.util.LinkedHashMap<>();   // facet -> ticked values (empty = no filter)
     private MarkStore store;
     private boolean pickMode;                 // opened from a shared file: choose the card the file joins
     private String pickedDocId = "";
@@ -135,7 +138,30 @@ public class MarkedFilesActivity extends BaseActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         addLp.bottomMargin = CaseViews.dp(this, 8);
         if (!pickMode) root.addView(addCase, addLp);
-        root.addView(search, new LinearLayout.LayoutParams(
+        FrameLayout searchRow = new FrameLayout(this);
+        searchRow.addView(search, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        search.setPadding(search.getPaddingLeft(), search.getPaddingTop(), CaseViews.dp(this, 52), search.getPaddingBottom());
+        FrameLayout filterBtn = new FrameLayout(this);
+        filterBtn.setContentDescription("Filter");
+        ImageView fi = CaseViews.iconPlain(this, R.drawable.ic_sliders, AppTheme.accent(this), 24);
+        filterBtn.addView(fi, new FrameLayout.LayoutParams(CaseViews.dp(this, 24), CaseViews.dp(this, 24), Gravity.CENTER));
+        filterBadge = new TextView(this);
+        filterBadge.setTextSize(9);
+        filterBadge.setTextColor(Color.WHITE);
+        filterBadge.setGravity(Gravity.CENTER);
+        filterBadge.setTypeface(null, Typeface.BOLD);
+        filterBadge.setBackground(CaseViews.box(this, 0xFFD32F2F, 8, 0xFFD32F2F, 0));
+        filterBadge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(CaseViews.dp(this, 16), CaseViews.dp(this, 16), Gravity.TOP | Gravity.END);
+        bl.topMargin = CaseViews.dp(this, 2);
+        bl.rightMargin = CaseViews.dp(this, 2);
+        filterBtn.addView(filterBadge, bl);
+        filterBtn.setOnClickListener(v -> showFilterDialog());
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(CaseViews.dp(this, 48), CaseViews.dp(this, 48), Gravity.END | Gravity.CENTER_VERTICAL);
+        fl.rightMargin = CaseViews.dp(this, 2);
+        searchRow.addView(filterBtn, fl);
+        root.addView(searchRow, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(status, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -365,9 +391,12 @@ public class MarkedFilesActivity extends BaseActivity {
         for (Item it : all) {
             if (pickMode && it.doc == null) continue;          // only saved documents can take the shared file
             if (pickMode && getIntent().getBooleanExtra("pick_general_only", false) && !isGeneral(it)) continue;
+            if (!passesFacets(it, facetSel)) continue;
             if (q.isEmpty() || matches(it, q)) items.add(it);
         }
-        status.setText((pickMode ? "Select the document the shared file(s) join  \u2022  " : "") + items.size() + " marked files" + (q.isEmpty() ? "" : "  \u2022  filtered by \"" + q + "\""));
+        int nf = activeFacetCount();
+        if (filterBadge != null) { filterBadge.setText(String.valueOf(nf)); filterBadge.setVisibility(nf > 0 ? View.VISIBLE : View.GONE); }
+        status.setText((pickMode ? "Select the document the shared file(s) join  \u2022  " : "") + items.size() + " marked files" + (q.isEmpty() ? "" : "  \u2022  filtered by \"" + q + "\"") + (nf > 0 ? "  \u2022  " + nf + " filter" + (nf == 1 ? "" : "s") : ""));
         buildRows(q);
         adapter.notifyDataSetChanged();
     }
@@ -668,6 +697,186 @@ public class MarkedFilesActivity extends BaseActivity {
         outer.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return outer;
+    }
+
+    // ---------- filter box (sliders button next to the search box) ----------
+
+    private static final String F_TYPE = "File type", F_MATTER = "Matter", F_CAT = "Category", F_STAGE = "Stage";
+
+    private int activeFacetCount() {
+        int n = 0;
+        for (java.util.Set<String> v : facetSel.values()) if (!v.isEmpty()) n++;
+        return n;
+    }
+
+    private String typeOf(Item x) {
+        String n = new File(x.path).getName().toLowerCase(Locale.ROOT);
+        if (n.endsWith(".pdf")) return "PDF";
+        if (n.endsWith(".doc") || n.endsWith(".docx")) return "Word";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".heic")) return "Image";
+        return "Other";
+    }
+
+    /** Every value this card (all files on it) has for one facet. */
+    private java.util.Set<String> facetValues(Item it, String facet) {
+        java.util.Set<String> out = new TreeSet<>();
+        List<Item> fs = new ArrayList<>();
+        fs.add(it);
+        fs.addAll(it.extras);
+        if (facet.equals(F_STAGE)) {
+            if (it.stage != null && !it.stage.trim().isEmpty()) out.add(it.stage.trim());
+        } else if (facet.equals(F_CAT)) {
+            String g = genCatOf(it);
+            if (!g.isEmpty()) out.add(g);
+            for (Item x : fs) for (String sub : x.marks.values()) if (sub != null && !sub.trim().isEmpty()) out.add(sub.trim());
+        } else {
+            for (Item x : fs) {
+                if (facet.equals(F_TYPE)) out.add(typeOf(x));
+                else {
+                    String m = getSharedPreferences("pdf_matters", MODE_PRIVATE).getString(x.path, "");
+                    if (m.isEmpty() || m.equals("[]") || m.equals(MatterPicker.VAULT)) m = "General Document Vault";
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
+
+    private boolean passesFacets(Item it, java.util.Map<String, java.util.Set<String>> sel) {
+        for (java.util.Map.Entry<String, java.util.Set<String>> e : sel.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            boolean hit = false;
+            for (String v : facetValues(it, e.getKey())) if (e.getValue().contains(v)) { hit = true; break; }
+            if (!hit) return false;
+        }
+        return true;
+    }
+
+    private int countShown(java.util.Map<String, java.util.Set<String>> sel) {
+        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        int n = 0;
+        for (Item it : all) {
+            if (pickMode && it.doc == null) continue;
+            if (pickMode && getIntent().getBooleanExtra("pick_general_only", false) && !isGeneral(it)) continue;
+            if (passesFacets(it, sel) && (q.isEmpty() || matches(it, q))) n++;
+        }
+        return n;
+    }
+
+    private void showFilterDialog() {
+        final MarkedFilesActivity c = this;
+        final String[] facets = {F_TYPE, F_MATTER, F_CAT, F_STAGE};
+        // value -> number of cards having it, per facet (counts ignore the other filters, like a shop filter)
+        final java.util.Map<String, java.util.TreeMap<String, Integer>> counts = new java.util.LinkedHashMap<>();
+        for (String f : facets) {
+            java.util.TreeMap<String, Integer> m = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (Item it : all) {
+                if (pickMode && it.doc == null) continue;
+                for (String v : facetValues(it, f)) { Integer o = m.get(v); m.put(v, o == null ? 1 : o + 1); }
+            }
+            counts.put(f, m);
+        }
+        final java.util.Map<String, java.util.Set<String>> work = new java.util.LinkedHashMap<>();
+        for (String f : facets) {
+            java.util.Set<String> cur = facetSel.get(f);
+            work.put(f, cur == null ? new java.util.HashSet<String>() : new java.util.HashSet<>(cur));
+        }
+        final List<CheckBox> boxes = new ArrayList<>();
+        final List<String[]> boxKey = new ArrayList<>();       // {facet, value} per box
+        final TextView[] showBtn = new TextView[1];
+        final Runnable refresh = () -> {
+            int n = countShown(work);
+            showBtn[0].setText("Show " + n + (n == 1 ? " file" : " files"));
+        };
+
+        LinearLayout panel = new LinearLayout(c);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(CaseViews.dp(c, 20), CaseViews.dp(c, 18), CaseViews.dp(c, 20), CaseViews.dp(c, 16));
+        panel.setBackground(CaseViews.box(c, AppTheme.bg(c), 16, AppTheme.cardStroke(c), 1));
+
+        LinearLayout head = new LinearLayout(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(CaseViews.text(c, "Filter", 18, AppTheme.text(c), true));
+        head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+        ImageView close = CaseViews.iconPlain(c, R.drawable.ic_close, AppTheme.sub(c), 24);
+        head.addView(close);
+        panel.addView(head);
+
+        LinearLayout acts = new LinearLayout(c);
+        acts.setGravity(Gravity.CENTER_VERTICAL);
+        TextView selAll = CaseViews.text(c, "Select all", 14, AppTheme.info(c), false);
+        TextView dot = CaseViews.text(c, "  \u2022  ", 14, AppTheme.sub(c), false);
+        TextView reset = CaseViews.text(c, "Reset", 14, AppTheme.info(c), false);
+        acts.addView(selAll);
+        acts.addView(dot);
+        acts.addView(reset);
+        panel.addView(acts, CaseViews.lp(c, 10, 6));
+
+        ScrollView sv = new ScrollView(c);
+        LinearLayout body = new LinearLayout(c);
+        body.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(body);
+        int shownFacets = 0;
+        for (String f : facets) {
+            java.util.TreeMap<String, Integer> m = counts.get(f);
+            if (m.isEmpty()) continue;
+            shownFacets++;
+            TextView h = CaseViews.text(c, f, 13, AppTheme.sub(c), true);
+            h.setPadding(0, CaseViews.dp(c, 12), 0, CaseViews.dp(c, 2));
+            body.addView(h);
+            for (java.util.Map.Entry<String, Integer> e : m.entrySet()) {
+                final String facet = f, val = e.getKey();
+                LinearLayout row = new LinearLayout(c);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, CaseViews.dp(c, 4), 0, CaseViews.dp(c, 4));
+                CheckBox cb = new CheckBox(c);
+                cb.setChecked(work.get(facet).contains(val));
+                cb.setText(val);
+                cb.setTextSize(15);
+                cb.setTextColor(AppTheme.text(c));
+                cb.setOnCheckedChangeListener((b, on) -> {
+                    if (on) work.get(facet).add(val); else work.get(facet).remove(val);
+                    refresh.run();
+                });
+                boxes.add(cb);
+                boxKey.add(new String[]{facet, val});
+                row.addView(cb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(CaseViews.text(c, String.valueOf(e.getValue()), 14, AppTheme.sub(c), false));
+                row.setOnClickListener(v -> cb.toggle());
+                body.addView(row);
+            }
+        }
+        if (shownFacets == 0) body.addView(CaseViews.emptyNote(c, "Nothing to filter yet."));
+        panel.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView show = new TextView(c);
+        show.setGravity(Gravity.CENTER);
+        show.setTextSize(15);
+        show.setTypeface(null, Typeface.BOLD);
+        show.setTextColor(Color.WHITE);
+        show.setBackground(CaseViews.box(c, 0xFF3A3A3A, 6, 0xFF3A3A3A, 0));
+        show.setPadding(0, CaseViews.dp(c, 14), 0, CaseViews.dp(c, 14));
+        showBtn[0] = show;
+        LinearLayout.LayoutParams sl = CaseViews.lp(c, 14, 0);
+        panel.addView(show, sl);
+
+        final AlertDialog dlg = new AlertDialog.Builder(c).setView(panel).create();
+        selAll.setOnClickListener(v -> { for (CheckBox b : boxes) b.setChecked(true); });
+        reset.setOnClickListener(v -> { for (CheckBox b : boxes) b.setChecked(false); });
+        close.setOnClickListener(v -> dlg.dismiss());
+        show.setOnClickListener(v -> {
+            facetSel.clear();
+            for (java.util.Map.Entry<String, java.util.Set<String>> e : work.entrySet()) facetSel.put(e.getKey(), e.getValue());
+            dlg.dismiss();
+            applyFilter();
+        });
+        refresh.run();
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            dlg.getWindow().setLayout((int) (dm.widthPixels * 0.92f), (int) (dm.heightPixels * 0.78f));
+        }
     }
 
     private boolean matches(Item it, String q) { return !matchNote(it, q).isEmpty(); }

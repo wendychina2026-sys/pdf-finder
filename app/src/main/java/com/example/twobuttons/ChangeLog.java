@@ -18,6 +18,9 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "Filter button in Document Vault",
+            "A sliders button sits inside the Document Vault search box. It opens a Filter box with tick lists (File type, Matter, Category, Stage) showing how many cards each has, Select all / Reset, and a Show N files button.",
+            "A red badge on the button shows how many filters are on; filters work together with the typed search."),
         new Entry("4 Dec 2026", "Simpler File information dialog",
             "The (i) dialog no longer repeats the file icon + name at the top or the \"Now at\" row. The path block below is now labelled \"Full path - Now at\"."),
         new Entry("4 Dec 2026", "No File name row on Document Vault cards",
