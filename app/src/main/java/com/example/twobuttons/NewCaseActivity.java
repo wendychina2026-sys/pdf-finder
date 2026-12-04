@@ -1208,7 +1208,7 @@ public class NewCaseActivity extends BaseActivity {
         replaceIdx = -1;
         dlgReplaceIdx = -1;
         final String general = "-- General Document Vault --";
-        final String[] catSel = {fromMarker ? markedCategory(marks) : "Other"};
+        final String[] catSel = {fromMarker ? markedCategory(marks) : ""};      // nothing pre-selected; empty saves as "Other"
         final boolean[] autoCat = {fromMarker && !marks.isEmpty()};   // category still follows the marked pages
         final List<DiaryStore.HCase> cases = store.cases();
         final String[] matterSel = {markerChoseMatter ? CREATE_NEW_CASE : general};
@@ -1739,13 +1739,13 @@ public class NewCaseActivity extends BaseActivity {
                 }
             }
             // a multi-page PDF with no marked page and one category: ask how its pages should be marked
-            if (matterSel[0].equals(general) && wholeMode[0] < 0 && !catSel[0].isEmpty() && !catSel[0].equals(MULTIPLE)) {
+            if (matterSel[0].equals(general) && wholeMode[0] < 0 && !catSel[0].equals(MULTIPLE)) {
                 for (Uri gu : dlgUris) {
                     String gp = markerFiles.get(gu.toString());
                     if (gp == null || !new MarkStore(this).all(gp).isEmpty()) continue;
                     final int pc = pdfPageCount(new File(gp));
                     if (pc < 2) continue;
-                    final String cat = catSel[0];
+                    final String cat = catOrOther(catSel[0]);
                     final Runnable again = () -> { if (saver[0].getAsBoolean() && dlg[0] != null) dlg[0].dismiss(); };
                     new android.app.AlertDialog.Builder(this)
                             .setTitle("Mark pages")
@@ -1783,11 +1783,11 @@ public class NewCaseActivity extends BaseActivity {
             }
             LegalStore ls = new LegalStore(this);
             LegalStore.Doc dup = matterSel[0].equals(general) || newCase || catSel[0].equals(MULTIPLE) ? null
-                    : sameCategoryDoc(ls, cases, matterSel[0], catSel[0]);
+                    : sameCategoryDoc(ls, cases, matterSel[0], catOrOther(catSel[0]));
             if (dup != null && !dupOk[0]) {
                 PickerDialogs.confirm(this, "Already uploaded",
                         "\"" + dup.name + "\" (" + dup.date + ") is already saved under category \""
-                                + catSel[0] + "\" for " + matterName + ". Upload another file in the same category?",
+                                + catOrOther(catSel[0]) + "\" for " + matterName + ". Upload another file in the same category?",
                         "Upload anyway", () -> {
                             dupOk[0] = true;
                             if (saver[0].getAsBoolean() && dlg[0] != null) dlg[0].dismiss();
@@ -1817,7 +1817,7 @@ public class NewCaseActivity extends BaseActivity {
             pickedUris.add(first);
             pickedMore.add(rest);
             pickedNames.add(shown);
-            pickedMeta.add(new String[]{catSel[0], shownMatter, stageSel[0], total, today, fname});
+            pickedMeta.add(new String[]{catOrOther(catSel[0]), shownMatter, stageSel[0], total, today, fname});
             // the Vault entry is made (and the files moved) only on Done / Create Case, see commitPicked()
             if (matterSel[0].equals(general)) { vaultSaved = true; missing(); relaxRequiredLabels(findViewById(android.R.id.content)); }
             dlgUris.clear();
@@ -2172,6 +2172,8 @@ public class NewCaseActivity extends BaseActivity {
     private static final String THIS_NEW = "This new case";
 
     /** Moves the files of one group into the app's Documents folder (and marks general ones). Rewrites the list with the new uris. */
+    private static String catOrOther(String c) { return c == null || c.isEmpty() ? "Other" : c; }
+
     private void vaultMove(List<Uri> group, String cat, boolean general, int wholeMode, String wholeRange) {
         for (int gi = 0; gi < group.size(); gi++) {
             String oldPath = markerFiles.get(group.get(gi).toString());

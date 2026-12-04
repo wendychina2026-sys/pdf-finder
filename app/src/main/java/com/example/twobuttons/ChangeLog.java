@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "Document Category no longer pre-selected",
+            "In Upload Legal Document the Document Category starts empty (nothing ticked in the list). Closing the list without choosing leaves it empty; a file saved with no category is stored as \"Other\"."),
         new Entry("4 Dec 2026", "Keyboard flow in Upload Legal Document and Edit",
             "The cursor starts in Document name / caption. Enter opens General Card Category Name (if shown), picking one opens Category, picking that opens Stage. Each list opens with its search box focused.",
             "Same flow in the Edit button of the upload card."),
