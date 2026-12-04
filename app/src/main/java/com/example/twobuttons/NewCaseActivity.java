@@ -3083,6 +3083,8 @@ public class NewCaseActivity extends BaseActivity {
             info.date = m[4];
             info.fileName = m.length > 5 ? m[5] : "";
             info.uri = pickedUris.get(i);
+            info.hideMeta = true;           // no type / size / date in the New Case list
+            info.hideFileName = true;
             DocFileCard.Actions act = new DocFileCard.Actions();
             final boolean grp = !pickedMore.get(i).isEmpty();
             info.count = 1 + pickedMore.get(i).size();

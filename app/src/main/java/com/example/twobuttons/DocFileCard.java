@@ -43,6 +43,7 @@ final class DocFileCard {
         String pagesLine = "";  // Document Vault: marked / unmarked / total pages
         String rangeLine = "";  // Document Vault: category -> page range summary
         final java.util.List<Sub> subs = new java.util.ArrayList<>();   // Document Vault: one small row per file when a card holds several files
+        boolean hideFileName;   // New Case upload: no "File name" row in the details
         boolean hideMeta;       // Document Vault: type / size / date live in the info dialog instead
         String tag = "";        // small orange line under "Attached to" (e.g. marks pending); tagClick runs on tap
         Runnable tagClick;
@@ -330,7 +331,7 @@ final class DocFileCard {
         details.setVisibility(View.GONE);
         details.setPadding(0, dp(a, 6), 0, 0);
         // category, size, type and date already show on the card: only what is not visible
-        if (in.subs.isEmpty()) detail(a, details, "File name", in.fileName.isEmpty() ? in.name : in.fileName);
+        if (in.subs.isEmpty() && !in.hideFileName) detail(a, details, "File name", in.fileName.isEmpty() ? in.name : in.fileName);
         detail(a, details, "Stage", in.stage);
         detail(a, details, "Card category", in.genCat);
         card.addView(details);

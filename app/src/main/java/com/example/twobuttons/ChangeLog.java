@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "New Case upload card is simpler",
+            "The file card in Upload Legal Document no longer shows the type / size line, the date or the File name row."),
         new Entry("4 Dec 2026", "New Case: files move only when you save",
             "Upload Legal Document > Save to Vault no longer moves or copies the file. The file stays where it is until you tap Done (general documents) or Create Case.",
             "Photos taken from Add file are kept in a temporary folder and reach the data folder only on Done / Create Case. Going back asks whether to save or discard; discarding leaves your original files untouched."),
