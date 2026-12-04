@@ -18,6 +18,9 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("4 Dec 2026", "Keyboard flow in Upload Legal Document and Edit",
+            "The cursor starts in Document name / caption. Enter opens General Card Category Name (if shown), picking one opens Category, picking that opens Stage. Each list opens with its search box focused.",
+            "Same flow in the Edit button of the upload card."),
         new Entry("4 Dec 2026", "Card category on New Case upload card",
             "The upload card now shows \"Card category\" in its details, and Edit has \"General Card Category Name\" (shown when the matter is General Document Vault; a change asks first)."),
         new Entry("4 Dec 2026", "New Case upload card is simpler",

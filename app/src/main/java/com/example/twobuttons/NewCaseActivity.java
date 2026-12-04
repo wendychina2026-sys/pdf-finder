@@ -1252,6 +1252,7 @@ public class NewCaseActivity extends BaseActivity {
         if (draft != null) name.setText(draft.name);
         else if (!markerNamePick.isEmpty()) name.setText(markerNamePick);
         f.addView(name, lpTop(0));
+        name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         dlgSingleNow = () -> new String[]{LegalUi.str(name), catSel[0], stageSel[0], matterSel[0]};
         final Runnable singleRedraw = () -> { if (!multi[0] && dlgRefresh != null) dlgRefresh.run(); };
         name.addTextChangedListener(new TextWatcher() {      // one document: file card follows the typed name
@@ -1270,13 +1271,31 @@ public class NewCaseActivity extends BaseActivity {
         genBox.addView(dlgLbl("General Card Category Name"));
         final TextView genTv = dropdown(genBox, "Select category (e.g. MCD)", null);
         ((View) genTv.getTag()).setOnClickListener(v -> genCatSheet(genSel[0],
-                s2 -> { genSel[0] = s2; setChosen(genTv, s2, "Select category (e.g. MCD)"); },
+                s2 -> { genSel[0] = s2; setChosen(genTv, s2, "Select category (e.g. MCD)"); toCat.run(); },
                 (oldN, newN) -> { if (oldN.equals(genSel[0])) { genSel[0] = newN; setChosen(genTv, newN, "Select category (e.g. MCD)"); } },
                 g2 -> { if (g2.equals(genSel[0])) { genSel[0] = ""; setChosen(genTv, "", "Select category (e.g. MCD)"); } }));
         setChosen(genTv, genSel[0], "Select category (e.g. MCD)");
         f.addView(genBox);
         final Runnable updateGen = () -> genBox.setVisibility(matterSel[0].equals(general) && !multi[0] ? View.VISIBLE : View.GONE);
         updateGen.run();
+        // keyboard flow: name > General card category > Category > Stage (each opens with its search box focused)
+        final View[] catClick = new View[1], stageClick = new View[1];
+        final Runnable toCat = () -> f.postDelayed(() -> { if (catClick[0] != null) catClick[0].performClick(); }, 150);
+        final Runnable toStage = () -> {
+            f.setFocusableInTouchMode(true);
+            f.requestFocus();           // the name box does not take the cursor back
+            f.postDelayed(() -> { if (stageClick[0] != null) stageClick[0].performClick(); }, 150);
+        };
+        name.setOnEditorActionListener((xv, xid, xev) -> {
+            if (xev != null && xev.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+            f.setFocusableInTouchMode(true);
+            f.requestFocus();
+            f.post(() -> {
+                if (genBox.getVisibility() == View.VISIBLE) ((View) genTv.getTag()).performClick();
+                else if (catClick[0] != null) catClick[0].performClick();
+            });
+            return true;
+        });
 
         final TextView catLbl = dlgLbl("Document Category");
         f.addView(catLbl);
@@ -1297,6 +1316,7 @@ public class NewCaseActivity extends BaseActivity {
                     autoCat[0] = false;
                     setChosen(catTv, catSel[0], "Select category");
                     singleRedraw.run();
+                    toStage.run();
                 }, marks, CategoryPicker.manage(this, markerPath, marks, syncCat), autoCat[0]);
                 return;
             }
@@ -1304,8 +1324,10 @@ public class NewCaseActivity extends BaseActivity {
                 catSel[0] = c;
                 setChosen(catTv, catSel[0], "Select category");
                 singleRedraw.run();
+                toStage.run();
             });
         });
+        catClick[0] = (View) catTv.getTag();
 
         // Stage sits under Document Category and is always available
         final TextView stageLbl = dlgLbl("Stage");
@@ -1339,6 +1361,7 @@ public class NewCaseActivity extends BaseActivity {
                             }
                         },
                         (i, j) -> docStages.swap(i, j)));
+        stageClick[0] = (View) stageTv.getTag();
         f.addView(stageBox);
 
         f.addView(dlgLbl("Attach to Matter (Optional)"));
@@ -1855,13 +1878,14 @@ public class NewCaseActivity extends BaseActivity {
         dlgNotes.clear();
             return true;
         };
+        PickerDialogs.focusSearch = true;       // pick lists opened from this form focus their search box
         dlg[0] = PickerDialogs.formSheet(this, "Upload Legal Document",
                 "Select PDF, Word or image file to store in the Document Vault.", f, "Save to Vault",
                 () -> {
                     boolean saved = multiSave.getAsBoolean();
                     if (saved && draft != null) DraftStore.clear(this);     // the draft became a real upload
                     return saved;
-                }, () -> { dlgRefresh = null; dlgSheet = null; },
+                }, () -> { dlgRefresh = null; dlgSheet = null; PickerDialogs.focusSearch = false; },
                 () -> PickerDialogs.confirm(this, "Discard upload?",
                         "Attached files and details entered here will be discarded.", "Discard", () -> {
                             dlgUris.clear();
@@ -1901,6 +1925,7 @@ public class NewCaseActivity extends BaseActivity {
                     }, "draft-save").start();
                 });
         dlgSheet = dlg[0];
+        PickerDialogs.focusAndShow(dlg[0], name);          // cursor starts in Document Name / Caption
         dlgSaveLook(multi[0]);
         // Create new case from the marker with details already filled: no need to ask again. The file is added
         // to the case being created with those details; the user goes on with the case details.
@@ -3006,6 +3031,18 @@ public class NewCaseActivity extends BaseActivity {
         MatterPicker mp = new MatterPicker(this, f, m[1], m[2]);
         gcf.setShown(mp.isGeneral());
         mp.onMatterChange(() -> gcf.setShown(mp.isGeneral()));
+        // keyboard flow: name > General card category > Category > Stage (each opens with its search box focused)
+        gcf.onPicked(() -> cp.open());
+        cp.onPicked(() -> { f.setFocusableInTouchMode(true); f.requestFocus(); mp.openStage(); });
+        name.setSingleLine(true);
+        name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        name.setOnEditorActionListener((xv, xid, xev) -> {
+            if (xev != null && xev.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+            f.setFocusableInTouchMode(true);
+            f.requestFocus();          // the name box lets go, so it does not grab the cursor back
+            f.post(() -> { if (gcf.isShown()) gcf.open(); else cp.open(); });
+            return true;
+        });
         if (DocFileCard.kind(shown) == 0) {
             LinearLayout chip = LegalUi.chipButton(this, "Edit PDF pages (add / remove)",
                     IconPalette.pick(this, 0xFFE65100, 0xFFFFB74D), R.drawable.ic_edit);
@@ -3065,7 +3102,7 @@ public class NewCaseActivity extends BaseActivity {
             }
             renderFiles();
             return true;
-        }, null);
+        }, null, name);
     }
 
     private void renderFiles() {

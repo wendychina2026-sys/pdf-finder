@@ -79,6 +79,27 @@ final class PickerDialogs {
         return g;
     }
 
+    /** True while a form dialog with the Name > Card category > Category > Stage flow is open: pick lists focus their search box. */
+    static boolean focusSearch;
+
+    /** Puts the cursor in e and shows the keyboard (the dialog window must accept input). */
+    static void focusAndShow(final Dialog d, final EditText e) {
+        Window w = d.getWindow();
+        if (w != null) {
+            w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        e.requestFocus();
+        e.postDelayed(() -> {
+            if (!e.isAttachedToWindow()) return;
+            e.requestFocus();
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+                    e.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        }, 200);
+    }
+
     private static Dialog shell(Activity a) {
         Dialog d = new Dialog(a);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -684,6 +705,7 @@ final class PickerDialogs {
             @Override public void afterTextChanged(Editable s) { fill[0].run(); }
         });
         present(d, a, root, true);
+        if (focusSearch) focusAndShow(d, search);
     }
 
     /**
@@ -913,6 +935,7 @@ final class PickerDialogs {
             @Override public void afterTextChanged(Editable s) { fill[0].run(); }
         });
         present(d, a, root, true);
+        if (focusSearch) focusAndShow(d, search);
     }
 
     private static boolean hasName(List<String> items, String name, String except) {

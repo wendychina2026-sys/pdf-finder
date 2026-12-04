@@ -93,6 +93,9 @@ final class MatterPicker {
 
     void onMatterChange(Runnable r) { onChange = r; }
 
+    /** Opens the Stage list as if the field was tapped. */
+    void openStage() { ((android.view.View) stageTv.getTag()).performClick(); }
+
     /** True while the picked matter is the General Document Vault. */
     boolean isGeneral() { return matter.equals(VAULT); }
 

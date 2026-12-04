@@ -165,6 +165,12 @@ final class LegalUi {
 
     /** Save stays open if onSave returns false. onDelete may be null (no Delete button). */
     static void formDialog(Activity a, String title, View form, BooleanSupplier onSave, Runnable onDelete) {
+        formDialog(a, title, form, onSave, onDelete, null);
+    }
+
+    /** focusFirst: the cursor starts there (keyboard up) and pick lists opened from this form focus their search box. */
+    static void formDialog(Activity a, String title, View form, BooleanSupplier onSave, Runnable onDelete,
+                           EditText focusFirst) {
         ScrollView sv = new ScrollView(a);
         sv.addView(form);
         AlertDialog.Builder b = new AlertDialog.Builder(a)
@@ -174,7 +180,12 @@ final class LegalUi {
                 .setNegativeButton("Cancel", null);
         if (onDelete != null) b.setNeutralButton("Delete", null);
         AlertDialog d = b.create();
+        if (focusFirst != null) {
+            PickerDialogs.focusSearch = true;
+            d.setOnDismissListener(x -> PickerDialogs.focusSearch = false);
+        }
         d.show();
+        if (focusFirst != null) PickerDialogs.focusAndShow(d, focusFirst);
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (onSave.getAsBoolean()) d.dismiss();
         });

@@ -19,6 +19,12 @@ final class CategoryPicker {
     static final String SEP = " \u203a ";
     private String value;
     private TextView tv;
+    private Runnable afterPick;
+
+    /** Runs after a category was chosen: used to move on to the next field. */
+    void onPicked(Runnable r) { afterPick = r; }
+    /** Opens the list as if the field was tapped. */
+    void open() { ((android.view.View) tv.getTag()).performClick(); }
 
     /** Dropdown for the Edit document dialogs. */
     CategoryPicker(Activity a, LinearLayout f, String current) {
@@ -28,6 +34,7 @@ final class CategoryPicker {
                 pick(a, value, s -> {
                     value = s;
                     FieldStyle.setDropdownValue(tv, value, "Select category");
+                    if (afterPick != null) tv.post(afterPick);
                 }), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FieldStyle.setDropdownValue(tv, value, "Select category");

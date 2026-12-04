@@ -246,6 +246,13 @@ final class DocEdit {
         private final LinearLayout box;
         private final TextView tv;
         private String value;
+        private Runnable afterPick;
+
+        /** Runs after a category was chosen (or the same one kept): used to move on to the next field. */
+        void onPicked(Runnable r) { afterPick = r; }
+        /** Opens the category list as if the field was tapped. */
+        void open() { ((View) tv.getTag()).performClick(); }
+        boolean isShown() { return box.getVisibility() == View.VISIBLE; }
 
         GenCatField(final Activity a, LinearLayout form, String current) {
             value = current == null ? "" : current.trim();
@@ -256,13 +263,14 @@ final class DocEdit {
             tv = FieldStyle.dropdown(a, box, HINT, v ->
                     PickerDialogs.stageSheet(a, "General card category", () -> gs.list(), value,
                             pick -> {
-                                if (pick.equals(value)) return;
+                                if (pick.equals(value)) { if (afterPick != null) box.post(afterPick); return; }
                                 String msg = value.isEmpty()
                                         ? "Put this card under \"" + pick + "\"?"
                                         : "Move this card from \"" + value + "\" to \"" + pick + "\"?";
                                 PickerDialogs.confirm(a, "Change card category?", msg, "Change", () -> {
                                     value = pick;
                                     refresh();
+                                    if (afterPick != null) box.post(afterPick);
                                 });
                             },
                             added -> gs.add(added),
