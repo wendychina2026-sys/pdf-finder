@@ -1265,6 +1265,13 @@ public class NewCaseActivity extends BaseActivity {
         });
 
         // General card category Name: second field, only when a NEW card goes to the General Document Vault
+        final View[] catClick = new View[1], stageClick = new View[1];
+        final Runnable toCat = () -> f.postDelayed(() -> { if (catClick[0] != null) catClick[0].performClick(); }, 150);
+        final Runnable toStage = () -> {
+            f.setFocusableInTouchMode(true);
+            f.requestFocus();           // the name box does not take the cursor back
+            f.postDelayed(() -> { if (stageClick[0] != null) stageClick[0].performClick(); }, 150);
+        };
         final String[] genSel = {markerGenCat};
         final LinearLayout genBox = new LinearLayout(this);
         genBox.setOrientation(LinearLayout.VERTICAL);
@@ -1279,13 +1286,6 @@ public class NewCaseActivity extends BaseActivity {
         final Runnable updateGen = () -> genBox.setVisibility(matterSel[0].equals(general) && !multi[0] ? View.VISIBLE : View.GONE);
         updateGen.run();
         // keyboard flow: name > General card category > Category > Stage (each opens with its search box focused)
-        final View[] catClick = new View[1], stageClick = new View[1];
-        final Runnable toCat = () -> f.postDelayed(() -> { if (catClick[0] != null) catClick[0].performClick(); }, 150);
-        final Runnable toStage = () -> {
-            f.setFocusableInTouchMode(true);
-            f.requestFocus();           // the name box does not take the cursor back
-            f.postDelayed(() -> { if (stageClick[0] != null) stageClick[0].performClick(); }, 150);
-        };
         name.setOnEditorActionListener((xv, xid, xev) -> {
             if (xev != null && xev.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
             f.setFocusableInTouchMode(true);
