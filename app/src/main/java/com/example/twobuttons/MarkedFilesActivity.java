@@ -153,14 +153,14 @@ public class MarkedFilesActivity extends BaseActivity {
         filterBadge.setTypeface(null, Typeface.BOLD);
         filterBadge.setBackground(CaseViews.box(this, 0xFFD32F2F, 8, 0xFFD32F2F, 0));
         filterBadge.setVisibility(View.GONE);
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(CaseViews.dp(this, 16), CaseViews.dp(this, 16), Gravity.TOP | Gravity.END);
-        bl.topMargin = CaseViews.dp(this, 2);
-        bl.rightMargin = CaseViews.dp(this, 2);
-        filterBtn.addView(filterBadge, bl);
+        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(CaseViews.dp(this, 16), CaseViews.dp(this, 16), Gravity.TOP | Gravity.END);
+        badgeLp.topMargin = CaseViews.dp(this, 2);
+        badgeLp.rightMargin = CaseViews.dp(this, 2);
+        filterBtn.addView(filterBadge, badgeLp);
         filterBtn.setOnClickListener(v -> showFilterDialog());
-        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(CaseViews.dp(this, 48), CaseViews.dp(this, 48), Gravity.END | Gravity.CENTER_VERTICAL);
-        fl.rightMargin = CaseViews.dp(this, 2);
-        searchRow.addView(filterBtn, fl);
+        FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(CaseViews.dp(this, 48), CaseViews.dp(this, 48), Gravity.END | Gravity.CENTER_VERTICAL);
+        btnLp.rightMargin = CaseViews.dp(this, 2);
+        searchRow.addView(filterBtn, btnLp);
         root.addView(searchRow, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(status, new LinearLayout.LayoutParams(
