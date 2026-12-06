@@ -64,7 +64,7 @@
         <activity
             android:name=".ShareReceiverActivity"
             android:exported="true"
-            android:label="@string/share_label_batch"
+            android:label="@string/share_label"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true">
             <!-- several files shared at once: same entry, same screen -->
