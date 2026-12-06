@@ -57,6 +57,7 @@ final class GeneralCatStore {
         int i = l.indexOf(old);
         if (i >= 0) l.set(i, neu);
         save(l);
+        new GenSubCatStore(ctx).renameCat(old, neu);
         LegalStore ls = new LegalStore(ctx);
         for (LegalStore.Doc d : ls.docs()) {
             if (old.equals(d.genCat)) { d.genCat = neu; ls.saveDoc(d); }

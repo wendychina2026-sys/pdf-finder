@@ -189,8 +189,14 @@ public class ShareReceiverActivity extends Activity {
 
     /** genCat (e.g. MCD) = the saved General card category the new card goes under; null = ask as usual. */
     private void openNew(ArrayList<File> files, String matter, int multiMode, String genCat) {
+        openNew(files, matter, multiMode, genCat, null);
+    }
+
+    /** genSub = the card sub-category inside genCat; null / empty = none. */
+    private void openNew(ArrayList<File> files, String matter, int multiMode, String genCat, String genSub) {
         Intent i = new Intent(this, NewCaseActivity.class);
         if (genCat != null && !genCat.isEmpty()) i.putExtra(NewCaseActivity.EXTRA_UPLOAD_GENCAT, genCat);
+        if (genSub != null && !genSub.isEmpty()) i.putExtra(NewCaseActivity.EXTRA_UPLOAD_GENSUB, genSub);
         i.putExtra(MultiDocDetector.EXTRA_MODE, multiMode);
         i.putExtra(NewCaseActivity.EXTRA_UPLOAD_PDF, files.get(0).getAbsolutePath());
         if (files.size() > 1) {
@@ -260,16 +266,79 @@ public class ShareReceiverActivity extends Activity {
         PickerDialogs.optionSheet(this, "Which category?", "A new General card is made under it",
                 cats, -1, which -> {
                     String cat = cats.get(which);
-                    if (multiMode == MultiDocDetector.NO && pdf && files.size() == 1) {
-                        // the marker opens as for a new General card; its Edit box already shows this category
-                        getSharedPreferences("pdf_gen_cat", MODE_PRIVATE).edit()
-                                .putString(files.get(0).getAbsolutePath(), cat).apply();
-                        openMarker(files.get(0));
-                    } else {
-                        openNew(files, null, multiMode, cat);
-                    }
-                    finish();
+                    // second step: the sub-category inside it (or none)
+                    pickGenSub(files, pdf, multiMode, cat, () -> pickGenCat(files, pdf, multiMode));
                 }, back);
+    }
+
+    /** Which sub-category of the chosen category the new card goes under: none, a saved one, or a new one. */
+    private void pickGenSub(final ArrayList<File> files, final boolean pdf, final int multiMode,
+                            final String cat, final Runnable back) {
+        final GenSubCatStore ss = new GenSubCatStore(this);
+        final java.util.List<String> subs = ss.list(cat);
+        final java.util.List<String> items = new ArrayList<>();
+        items.add("No sub-category");
+        items.addAll(subs);
+        items.add("+ Add new sub-category");
+        PickerDialogs.optionSheet(this, "Which sub-category?", "Inside \"" + cat + "\"", items, -1, which -> {
+            if (which == 0) {
+                fileUnder(files, pdf, multiMode, cat, "");
+            } else if (which == items.size() - 1) {
+                askNewSub(cat, () -> pickGenSub(files, pdf, multiMode, cat, back), name -> {
+                    ss.add(cat, name);
+                    fileUnder(files, pdf, multiMode, cat, name);
+                });
+            } else {
+                fileUnder(files, pdf, multiMode, cat, subs.get(which - 1));
+            }
+        }, back);
+    }
+
+    private void askNewSub(String cat, final Runnable back, final java.util.function.Consumer<String> ok) {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setHint("Sub-category name");
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(et);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("New sub-category in \"" + cat + "\"")
+                .setView(box)
+                .setPositiveButton("Add", null)
+                .setNegativeButton("Cancel", (x, w) -> back.run())
+                .setOnCancelListener(x -> back.run())
+                .create();
+        dlg.show();
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String s = et.getText().toString().trim();
+            if (s.isEmpty()) {
+                Toast.makeText(this, "Sub-category name is required", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            dlg.dismiss();
+            ok.accept(s);
+        });
+    }
+
+    /** The new card goes under cat (and sub, when one was chosen): the category is not asked again. */
+    private void fileUnder(ArrayList<File> files, boolean pdf, int multiMode, String cat, String sub) {
+        android.content.SharedPreferences.Editor ed = getSharedPreferences("pdf_gen_sub", MODE_PRIVATE).edit();
+        for (File f : files) {
+            if (sub == null || sub.isEmpty()) ed.remove(f.getAbsolutePath());
+            else ed.putString(f.getAbsolutePath(), sub);
+        }
+        ed.apply();
+        if (multiMode == MultiDocDetector.NO && pdf && files.size() == 1) {
+            // the marker opens as for a new General card; its Edit box already shows this category
+            getSharedPreferences("pdf_gen_cat", MODE_PRIVATE).edit()
+                    .putString(files.get(0).getAbsolutePath(), cat).apply();
+            openMarker(files.get(0));
+        } else {
+            openNew(files, null, multiMode, cat, sub);
+        }
+        finish();
     }
 
     /** One document: 1 New General card, 2 New card in saved category, 3 Attach to saved General card, 4 New case, 5 Attach to saved case. */

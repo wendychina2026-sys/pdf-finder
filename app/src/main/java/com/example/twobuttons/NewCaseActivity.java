@@ -138,7 +138,9 @@ public class NewCaseActivity extends BaseActivity {
     static final String EXTRA_UPLOAD_PDF = "upload_pdf";
     /** Share sheet "saved category": the General card category (e.g. MCD) the new card(s) go under. */
     static final String EXTRA_UPLOAD_GENCAT = "upload_gencat";
+    static final String EXTRA_UPLOAD_GENSUB = "upload_gensub";
     private String markerGenCat = "";
+    private String markerGenSub = "";
     /** Details already typed in the Category marker (Create new case): the upload box is filled and saved by itself. */
     static final String EXTRA_UPLOAD_NAME = "upload_name";
     static final String EXTRA_UPLOAD_STAGE = "upload_stage";
@@ -170,6 +172,7 @@ public class NewCaseActivity extends BaseActivity {
         int wholeMode;
         String wholeRange = "";
         String genCat = "";
+        String genSub = "";
         String[] notes = new String[0];
     }
     /** Primary uri of every uploaded document still waiting to be saved. */
@@ -250,6 +253,8 @@ public class NewCaseActivity extends BaseActivity {
         markerMatter = (mm == null || savedInstanceState != null) ? "" : mm;
         String mgc = getIntent().getStringExtra(EXTRA_UPLOAD_GENCAT);
         markerGenCat = (mgc == null || savedInstanceState != null) ? "" : mgc.trim();
+        String mgs = getIntent().getStringExtra(EXTRA_UPLOAD_GENSUB);
+        markerGenSub = (mgs == null || savedInstanceState != null) ? "" : mgs.trim();
         String mnm = getIntent().getStringExtra(EXTRA_UPLOAD_NAME);
         markerName = (mnm == null || savedInstanceState != null) ? "" : mnm.trim();
         String mst = getIntent().getStringExtra(EXTRA_UPLOAD_STAGE);
@@ -1807,6 +1812,7 @@ public class NewCaseActivity extends BaseActivity {
             pnd.wholeMode = wholeMode[0];
             pnd.wholeRange = wholeRange[0] == null ? "" : wholeRange[0];
             pnd.genCat = matterSel[0].equals(general) && genSel[0] != null ? genSel[0] : "";
+            pnd.genSub = !pnd.genCat.isEmpty() && pnd.genCat.equalsIgnoreCase(markerGenCat) ? markerGenSub : "";
             pnd.notes = groupNotes;
             pendInfo.put(first.toString(), pnd);
             List<Uri> rest = new ArrayList<>(group.subList(1, group.size()));
@@ -2237,7 +2243,10 @@ public class NewCaseActivity extends BaseActivity {
         for (int k = 1; k < group.size(); k++) d.more.add(group.get(k).toString());
         d.fileName = m[5];
         d.size = m[3];
-        if (general && pd != null && !pd.genCat.isEmpty()) d.genCat = pd.genCat;     // asked only for a NEW General card
+        if (general && pd != null && !pd.genCat.isEmpty()) {     // asked only for a NEW General card
+            d.genCat = pd.genCat;
+            d.genSub = pd.genSub;
+        }
         ls.saveDoc(d);
         if (pd != null) {           // file notes go where the Document Vault file row reads them
             for (int ni = 0; ni < group.size() && ni < pd.notes.length; ni++) {
@@ -3085,6 +3094,7 @@ public class NewCaseActivity extends BaseActivity {
                 else if (mt.isEmpty() || mt.equals(MatterPicker.VAULT)) m[1] = GENERAL_NAME;
                 if (!pendInfo.containsKey(key0)) pendInfo.put(key0, new Pend());
                 pendInfo.get(key0).genCat = GENERAL_NAME.equals(m[1]) ? gcf.value() : "";
+                if (!pendInfo.get(key0).genCat.equalsIgnoreCase(markerGenCat)) pendInfo.get(key0).genSub = "";
                 if (GENERAL_NAME.equals(m[1])) vaultSaved = true;
                 renderFiles();
                 return true;
@@ -3097,7 +3107,10 @@ public class NewCaseActivity extends BaseActivity {
                     d.category = m[0];
                     d.caseName = mt;
                     d.stage = sg;
-                    if (mp.isGeneral()) d.genCat = gcf.value();
+                    if (mp.isGeneral()) {
+                        if (!gcf.value().equalsIgnoreCase(d.genCat == null ? "" : d.genCat)) d.genSub = "";
+                        d.genCat = gcf.value();
+                    }
                     ls.saveDoc(d);
                     break;
                 }

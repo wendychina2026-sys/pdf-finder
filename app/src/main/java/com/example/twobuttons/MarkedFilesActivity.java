@@ -72,7 +72,12 @@ public class MarkedFilesActivity extends BaseActivity {
         final String name;
         final int count;
         final boolean open;
-        CatHeader(String name, int count, boolean open) { this.name = name; this.count = count; this.open = open; }
+        final boolean sub;      // a sub-category heading inside a category
+        final String key;       // what is remembered as open / closed
+        CatHeader(String name, int count, boolean open) { this(name, count, open, false, name); }
+        CatHeader(String name, int count, boolean open, boolean sub, String key) {
+            this.name = name; this.count = count; this.open = open; this.sub = sub; this.key = key;
+        }
     }
 
     /** One main card per case (matter): holds every document attached to that case, same look as the General Document Vault card. */
@@ -238,6 +243,7 @@ public class MarkedFilesActivity extends BaseActivity {
 
     private void reload() {
         pendingCats = getSharedPreferences("pdf_gen_cat", MODE_PRIVATE);
+        pendingSubs = getSharedPreferences("pdf_gen_sub", MODE_PRIVATE);
         // File.exists() per marked PDF is disk work; keep it off the UI thread so the tab opens instantly.
         new Thread(() -> {
             final List<Item> loaded = readAll();
@@ -408,6 +414,13 @@ public class MarkedFilesActivity extends BaseActivity {
     }
 
     private static android.content.SharedPreferences pendingCats;     // path -> category chosen in the share sheet
+    private static android.content.SharedPreferences pendingSubs;     // path -> sub-category chosen in the share sheet
+
+    private static String genSubOf(Item it) {
+        String c = it.doc != null && it.doc.genSub != null ? it.doc.genSub.trim() : "";
+        if (c.isEmpty() && it.doc == null && pendingSubs != null) c = pendingSubs.getString(it.path, "").trim();
+        return c;
+    }
 
     private static String genCatOf(Item it) {
         String c = it.doc != null && it.doc.genCat != null ? it.doc.genCat.trim() : "";
@@ -455,7 +468,7 @@ public class MarkedFilesActivity extends BaseActivity {
                         String nm = genCatOf(e.getValue().get(0));
                         boolean o = forceOpen || openCats.contains(catKey(nm));
                         rows.add(new CatHeader(nm, e.getValue().size(), o));
-                        if (o) rows.addAll(e.getValue());
+                        if (o) addWithSubs(nm, e.getValue(), forceOpen);
                     }
                     if (!none.isEmpty()) {
                         boolean o = forceOpen || openCats.contains(catKey("No category"));
@@ -483,6 +496,41 @@ public class MarkedFilesActivity extends BaseActivity {
         // rows rebuilt (also on screen off/on): the pin keeps showing, its header is swapped in place (no hide/show = no blink)
         pinStale = true;
         if (listView != null) listView.post(this::updatePin);
+    }
+
+    /** Cards of one open category: those without a sub-category first, then one small heading per sub-category. */
+    private void addWithSubs(String cat, List<Item> cards, boolean forceOpen) {
+        boolean any = false;
+        for (Item m : cards) if (!genSubOf(m).isEmpty()) any = true;
+        if (!any) { rows.addAll(cards); return; }
+        final List<String> ord = new GenSubCatStore(this).list(cat);
+        java.util.TreeMap<String, List<Item>> by = new java.util.TreeMap<>((x, y) -> {
+            int a = subIndex(ord, x), b = subIndex(ord, y);
+            if (a == b) return x.compareToIgnoreCase(y);
+            return a < b ? -1 : 1;
+        });
+        List<Item> none = new ArrayList<>();
+        for (Item m : cards) {
+            String s = genSubOf(m);
+            if (s.isEmpty()) { none.add(m); continue; }
+            List<Item> l = by.get(s);
+            if (l == null) { l = new ArrayList<>(); by.put(s, l); }
+            l.add(m);
+        }
+        rows.addAll(none);
+        java.util.Set<String> openCats = openCatSet();
+        for (java.util.Map.Entry<String, List<Item>> e : by.entrySet()) {
+            String nm = genSubOf(e.getValue().get(0));
+            String key = catKey(cat) + "/" + catKey(nm);
+            boolean o = forceOpen || openCats.contains(catKey(key));
+            rows.add(new CatHeader(nm, e.getValue().size(), o, true, key));
+            if (o) rows.addAll(e.getValue());
+        }
+    }
+
+    private static int subIndex(List<String> ord, String name) {
+        for (int i = 0; i < ord.size(); i++) if (ord.get(i).equalsIgnoreCase(name)) return i;
+        return Integer.MAX_VALUE;
     }
 
     /** While the open General Document Vault cards scroll, its header stays pinned on top (tap = close it). */
@@ -653,7 +701,7 @@ public class MarkedFilesActivity extends BaseActivity {
     private View catHeaderView(final CatHeader h) {
         final MarkedFilesActivity c = this;
         LinearLayout outer = new LinearLayout(c);
-        outer.setPadding(CaseViews.dp(c, 12), CaseViews.dp(c, 5), 0, CaseViews.dp(c, 5));
+        outer.setPadding(CaseViews.dp(c, h.sub ? 36 : 12), CaseViews.dp(c, 5), 0, CaseViews.dp(c, 5));
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
@@ -670,8 +718,8 @@ public class MarkedFilesActivity extends BaseActivity {
         arrow.setRotation(h.open ? 180f : 0f);
         arrow.setContentDescription((h.open ? "Collapse " : "Expand ") + h.name);
         card.addView(arrow, new LinearLayout.LayoutParams(CaseViews.dp(c, 28), CaseViews.dp(c, 28)));
-        card.setOnClickListener(v -> toggleCat(h.name));
-        if (!pickMode && !h.name.equals("No category")) {
+        card.setOnClickListener(v -> toggleCat(h.key));
+        if (!pickMode && !h.sub && !h.name.equals("No category")) {
             card.setOnLongClickListener(v -> {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 return v.startDragAndDrop(android.content.ClipData.newPlainText("cat", h.name),
@@ -890,6 +938,7 @@ public class MarkedFilesActivity extends BaseActivity {
         fs.addAll(it.extras);
         if (it.stage != null && it.stage.toLowerCase(Locale.ROOT).contains(q)) hit.add("Stage: " + it.stage);
         if (genCatOf(it).toLowerCase(Locale.ROOT).contains(q)) hit.add("Card category: " + genCatOf(it));
+        if (genSubOf(it).toLowerCase(Locale.ROOT).contains(q)) hit.add("Card sub-category: " + genSubOf(it));
         java.util.Set<String> ms = new TreeSet<>();
         java.util.Set<String> cs = new TreeSet<>();
         boolean nameHit = false;
@@ -1400,6 +1449,7 @@ public class MarkedFilesActivity extends BaseActivity {
             info.fileName = f.getName();
             info.stage = it.stage;
             info.genCat = genCatOf(it);
+            info.genSub = genSubOf(it);
             java.util.Set<String> cats = new TreeSet<>(it.marks.values());
             java.util.Set<String> headCats = new TreeSet<>(cats);       // heading: categories of ALL files on the card
             for (Item x : it.extras) headCats.addAll(x.marks.values());

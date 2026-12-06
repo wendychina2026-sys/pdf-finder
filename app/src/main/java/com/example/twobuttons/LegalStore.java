@@ -36,6 +36,7 @@ final class LegalStore {
         String id = UUID.randomUUID().toString();
         String name = "", caseName = "", size = "", date = "", category = "Other", stage = "", uri = "", fileName = "";
         String genCat = "";                      // "General card category Name" (General Document Vault cards only)
+        String genSub = "";                      // "Card sub-category" inside genCat (optional)
         List<String> more = new ArrayList<>();   // further files of the same group (after uri)
     }
 
@@ -219,6 +220,7 @@ final class LegalStore {
                 d.category = o.optString("category", "Other");
                 d.stage = o.optString("stage");
                 d.genCat = o.optString("genCat");
+                d.genSub = o.optString("genSub");
                 d.uri = o.optString("uri");
                 d.fileName = o.optString("fileName");
                 JSONArray mo = o.optJSONArray("more");
@@ -267,6 +269,7 @@ final class LegalStore {
                 o.put("category", d.category);
                 o.put("stage", d.stage);
                 o.put("genCat", d.genCat == null ? "" : d.genCat);
+                o.put("genSub", d.genSub == null ? "" : d.genSub);
                 o.put("uri", d.uri);
                 o.put("fileName", d.fileName);
                 JSONArray mo = new JSONArray();

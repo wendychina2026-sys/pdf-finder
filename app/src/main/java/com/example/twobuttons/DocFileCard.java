@@ -38,6 +38,7 @@ final class DocFileCard {
     static final class Info {
         String name = "", fileName = "", category = "", matter = "", stage = "", size = "", date = "";
         String genCat = "";     // General card category Name (General Document Vault)
+        String genSub = "";     // Card sub-category inside it
         Uri uri;
         int count = 1;          // files in this group
         String pagesLine = "";  // Document Vault: marked / unmarked / total pages
@@ -334,6 +335,7 @@ final class DocFileCard {
         if (in.subs.isEmpty() && !in.hideFileName) detail(a, details, "File name", in.fileName.isEmpty() ? in.name : in.fileName);
         detail(a, details, "Stage", in.stage);
         detail(a, details, "Card category", in.genCat);
+        detail(a, details, "Card sub-category", in.genSub);
         card.addView(details);
 
         top.setOnClickListener(v -> {

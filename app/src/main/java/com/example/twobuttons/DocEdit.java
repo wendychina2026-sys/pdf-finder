@@ -27,6 +27,11 @@ final class DocEdit {
         return a.getSharedPreferences("pdf_gen_cat", Context.MODE_PRIVATE).getString(path, "");
     }
 
+    /** Sub-category chosen in the share sheet for a shared file that has no card yet. */
+    static String pendingGenSub(Context a, String path) {
+        return a.getSharedPreferences("pdf_gen_sub", Context.MODE_PRIVATE).getString(path, "");
+    }
+
     static LegalStore.Doc docFor(Activity a, String path) {
         try {
             String uri = PhotoFlow.uri(a, new File(path)).toString();
@@ -291,6 +296,59 @@ final class DocEdit {
         void setShown(boolean on) { box.setVisibility(on ? View.VISIBLE : View.GONE); }
     }
 
+    /** "Card Sub-category" in the Edit box: the optional sub-category inside the card's General card category. */
+    static final class GenSubField {
+        private static final String HINT = "Select sub-category (optional)";
+        private final LinearLayout box;
+        private final TextView tv;
+        private final TextView clear;
+        private final GenCatField cat;
+        private String value;
+        private String valueCat;
+
+        GenSubField(final Activity a, LinearLayout form, final GenCatField cat, String current) {
+            this.cat = cat;
+            value = current == null ? "" : current.trim();
+            valueCat = cat.value();
+            box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            LegalUi.label(a, box, "Card Sub-category");
+            final GenSubCatStore ss = new GenSubCatStore(a);
+            tv = FieldStyle.dropdown(a, box, HINT, v -> {
+                final String c = cat.value();
+                if (c.isEmpty()) {
+                    android.widget.Toast.makeText(a, "Choose the card category first", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                PickerDialogs.stageSheet(a, "Card sub-category", () -> ss.list(c), value(),
+                        pick -> { value = pick; valueCat = c; refresh(); },
+                        added -> ss.add(c, added),
+                        (oldN, newN) -> {
+                            ss.rename(c, oldN, newN);
+                            if (oldN.equals(value) && c.equalsIgnoreCase(valueCat)) { value = newN; refresh(); }
+                        },
+                        gone -> ss.delete(c, gone),
+                        (i, j) -> ss.swap(c, i, j));
+            }, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            clear = CaseViews.text(a, "Clear sub-category", 13, AppTheme.accent(a), false);
+            clear.setPadding(0, CaseViews.dp(a, 8), 0, 0);
+            clear.setOnClickListener(v -> { value = ""; refresh(); });
+            box.addView(clear);
+            form.addView(box);
+            refresh();
+        }
+
+        private void refresh() {
+            FieldStyle.setDropdownValue(tv, value(), HINT);
+            clear.setVisibility(value().isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        /** The chosen sub-category, only while the card is still under the category it was chosen in. */
+        String value() { return valueCat.equalsIgnoreCase(cat.value()) ? value : ""; }
+        void setShown(boolean on) { box.setVisibility(on ? View.VISIBLE : View.GONE); }
+    }
+
     /** Edit box of a card that holds several files: name / stage / matter once, then each file with its OWN category (PDF: page ranges). */
     static void showGroup(final Activity a, final java.util.List<String> paths, final Runnable after) {
         final MarkStore store = new MarkStore(a);
@@ -304,6 +362,7 @@ final class DocEdit {
         final EditText name = LegalUi.text(a, form, "Document name / caption",
                 DocFileCard.stem(cur.name.isEmpty() ? new File(head).getName() : cur.name));
         final GenCatField gcf = new GenCatField(a, form, cur.genCat);       // second field: General card category
+        final GenSubField gsf = new GenSubField(a, form, gcf, cur.genSub);  // third field: its sub-category
         final java.util.List<Ranges> rrs = new ArrayList<>();
         final java.util.List<CategoryPicker> cps = new ArrayList<>();
         for (int i = 0; i < paths.size(); i++) {
@@ -324,7 +383,8 @@ final class DocEdit {
         }
         final MatterPicker mpk = new MatterPicker(a, form, matterOf(a, head), cur.stage, false);
         gcf.setShown(mpk.isGeneral());
-        mpk.onMatterChange(() -> gcf.setShown(mpk.isGeneral()));
+        gsf.setShown(mpk.isGeneral());
+        mpk.onMatterChange(() -> { gcf.setShown(mpk.isGeneral()); gsf.setShown(mpk.isGeneral()); });
         LegalUi.formDialog(a, "Edit document", form, () -> {
             if (!LegalUi.need(a, name, "Document name")) return false;
             for (Ranges r : rrs) {
@@ -354,6 +414,7 @@ final class DocEdit {
             cur.caseName = mpk.matter();
             cur.stage = mpk.stage();
             cur.genCat = mpk.isGeneral() ? gcf.value() : "";
+            cur.genSub = mpk.isGeneral() ? gsf.value() : "";
             cur.category = used.size() == 1 ? used.iterator().next() : "Multiple";
             ls.saveDoc(cur);
             String m = mpk.matter();
@@ -386,6 +447,8 @@ final class DocEdit {
         final EditText name = LegalUi.text(a, form, "Document name / caption", DocFileCard.stem(shown));
         final GenCatField gcf = new GenCatField(a, form, cur == null || cur.genCat == null || cur.genCat.isEmpty()
                 ? pendingGenCat(a, path) : cur.genCat);   // second field: General card category
+        final GenSubField gsf = new GenSubField(a, form, gcf, cur == null || cur.genCat == null || cur.genCat.isEmpty()
+                ? pendingGenSub(a, path) : cur.genSub);   // third field: its sub-category
 
         final boolean pdf = f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
         // an unmarked image / Word file is one page: its first mark goes on page 0
@@ -424,7 +487,8 @@ final class DocEdit {
         }
         final MatterPicker mpk = new MatterPicker(a, form, savedMatter, cur == null ? "" : cur.stage, pdf);
         gcf.setShown(mpk.isGeneral());
-        mpk.onMatterChange(() -> gcf.setShown(mpk.isGeneral()));
+        gsf.setShown(mpk.isGeneral());
+        mpk.onMatterChange(() -> { gcf.setShown(mpk.isGeneral()); gsf.setShown(mpk.isGeneral()); });
 
         LegalUi.formDialog(a, "Edit document", form, () -> {
             if (!LegalUi.need(a, name, "Document name")) return false;
@@ -497,6 +561,7 @@ final class DocEdit {
             d.caseName = mpk.matter();
             d.stage = mpk.stage();
             d.genCat = mpk.isGeneral() ? gcf.value() : "";
+            d.genSub = mpk.isGeneral() ? gsf.value() : "";
             // a PDF with no page marked yet: the chosen category is put on EVERY page, no range asked
             java.util.List<Integer> targets = pages;
             if (pdf && targets.isEmpty()) {
@@ -520,6 +585,7 @@ final class DocEdit {
             final String origin = DataFolder.originalOf(a, ff);
             ls.saveDoc(d);
             a.getSharedPreferences("pdf_gen_cat", Context.MODE_PRIVATE).edit().remove(path).remove(curPath).apply();
+            a.getSharedPreferences("pdf_gen_sub", Context.MODE_PRIVATE).edit().remove(path).remove(curPath).apply();
             String m = mpk.matter();
             mp.edit().putString(curPath, m.equals("General Document Vault") ? MatterPicker.VAULT : m).apply();
             if (!curPath.equals(path) && movedTo != null) movedTo.accept(curPath);

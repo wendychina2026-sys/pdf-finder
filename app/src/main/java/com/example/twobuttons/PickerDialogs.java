@@ -724,8 +724,9 @@ final class PickerDialogs {
         root.setBackground(panel(a, 28, 0, true));
         // same sheet serves Stage and "General card category": words follow the title
         final boolean isCat = title.toLowerCase(Locale.ROOT).contains("category");
-        final String N = isCat ? "Category" : "Stage";        // heading form
-        final String n = isCat ? "category" : "stage";        // sentence form
+        final boolean isSub = title.toLowerCase(Locale.ROOT).contains("sub-category");
+        final String N = isSub ? "Sub-category" : isCat ? "Category" : "Stage";        // heading form
+        final String n = isSub ? "sub-category" : isCat ? "category" : "stage";        // sentence form
         root.addView(titleRow(a, d, title, "Pick a " + n + ". Add, rename or delete. Press and hold to reorder."));
         final EditText search = new RoundEdit(a);
         {
@@ -735,7 +736,7 @@ final class PickerDialogs {
             pill.setPadding(dp(a, 14), 0, dp(a, 14), 0);
             pill.setBackground(CaseViews.box(a, chip(a), 28, hair(a), 1));
             pill.addView(CaseViews.icon(a, R.drawable.ic_search, ink(a), 22));
-            FieldStyle.hint(search, isCat ? "Search categories..." : "Search stages...");
+            FieldStyle.hint(search, isSub ? "Search sub-categories..." : isCat ? "Search categories..." : "Search stages...");
             search.setHintTextColor(soft(a));
             search.setTextColor(ink(a));
             search.setTextSize(15);
