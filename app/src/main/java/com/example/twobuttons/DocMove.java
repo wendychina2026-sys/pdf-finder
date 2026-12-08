@@ -344,6 +344,29 @@ final class DocMove {
         }
     }
 
+    /** Two files of the same card change places; every other file stays where it is. */
+    static boolean swap(Activity a, String pathA, String pathB) {
+        try {
+            LegalStore ls = new LegalStore(a);
+            LegalStore.Doc doc = DocEdit.docFor(a, pathA);
+            if (doc == null) return false;
+            List<Uri> files = filesOf(doc);
+            String au = PhotoFlow.uri(a, new File(pathA)).toString();
+            String bu = PhotoFlow.uri(a, new File(pathB)).toString();
+            int i = -1, j = -1;
+            for (int k = 0; k < files.size(); k++) {
+                if (files.get(k).toString().equals(au)) i = k;
+                if (files.get(k).toString().equals(bu)) j = k;
+            }
+            if (i < 0 || j < 0 || i == j) return false;
+            java.util.Collections.swap(files, i, j);
+            saveOrder(a, ls, doc, files);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Take one file off its card (its marks and caption go too). The card must keep at least one file. */
     static boolean removeFromCard(Activity a, String path) {
         try {

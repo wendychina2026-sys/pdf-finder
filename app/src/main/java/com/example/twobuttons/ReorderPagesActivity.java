@@ -13,6 +13,10 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.util.LruCache;
 import android.view.DragEvent;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.widget.FrameLayout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -86,7 +90,7 @@ public class ReorderPagesActivity extends Activity {
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView hint = CaseViews.text(this, "Press and hold a page, then drag it to a new place.", 13, 0xFFB0B3BA, false);
+        TextView hint = CaseViews.text(this, "Press and hold a page, then drag it onto another page to swap them. Tap a page to view it.", 13, 0xFFB0B3BA, false);
         hint.setPadding(CaseViews.dp(this, 16), CaseViews.dp(this, 10), CaseViews.dp(this, 16), CaseViews.dp(this, 2));
         root.addView(hint);
 
@@ -136,7 +140,7 @@ public class ReorderPagesActivity extends Activity {
             cell.addView(num);
             loadThumb(p, iv);
 
-            cell.setOnClickListener(v -> openFile(p));
+            cell.setOnClickListener(v -> openViewer(idx));
             cell.setOnLongClickListener(v -> {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 ClipData cd = ClipData.newPlainText("page", p);
@@ -179,7 +183,160 @@ public class ReorderPagesActivity extends Activity {
         }
     }
 
-    /** Tap on a page: open that file full size so its content can be read. */
+    /** Full-screen view of the pages in their CURRENT order: swipe, or use the arrows, to go back and forth. */
+    private void openViewer(final int start) {
+        if (paths.isEmpty()) return;
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final int[] cur = {Math.max(0, Math.min(start, paths.size() - 1))};
+        final int[] token = {0};
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        final PageViewer pv = new PageViewer(this);
+        root.addView(pv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(0x99000000);
+        top.setPadding(CaseViews.dp(this, 16), CaseViews.dp(this, 12), CaseViews.dp(this, 16), CaseViews.dp(this, 12));
+        TextView close = CaseViews.text(this, "\u2715", 22, Color.WHITE, true);
+        close.setPadding(0, 0, CaseViews.dp(this, 20), 0);
+        close.setOnClickListener(v -> dlg.dismiss());
+        top.addView(close);
+        final TextView count = CaseViews.text(this, "", 20, Color.WHITE, true);
+        top.addView(count, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView open = CaseViews.text(this, "Open in app", 15, 0xFF8AB4F8, true);
+        open.setOnClickListener(v -> openFile(paths.get(cur[0])));
+        top.addView(open);
+        root.addView(top, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        final TextView prev = CaseViews.text(this, "\u2039", 44, Color.WHITE, false);
+        final TextView next = CaseViews.text(this, "\u203A", 44, Color.WHITE, false);
+        for (TextView a : new TextView[]{prev, next}) {
+            a.setGravity(Gravity.CENTER);
+            a.setBackgroundColor(0x55000000);
+            a.setPadding(CaseViews.dp(this, 10), 0, CaseViews.dp(this, 10), CaseViews.dp(this, 4));
+        }
+        root.addView(prev, new FrameLayout.LayoutParams(CaseViews.dp(this, 44), CaseViews.dp(this, 72),
+                Gravity.START | Gravity.CENTER_VERTICAL));
+        root.addView(next, new FrameLayout.LayoutParams(CaseViews.dp(this, 44), CaseViews.dp(this, 72),
+                Gravity.END | Gravity.CENTER_VERTICAL));
+
+        final Runnable show = new Runnable() {
+            @Override public void run() {
+                final int i = cur[0];
+                final String p = paths.get(i);
+                final int my = ++token[0];
+                count.setText(String.format(java.util.Locale.US, "%02d / %02d", i + 1, paths.size()));
+                prev.setVisibility(i > 0 ? View.VISIBLE : View.INVISIBLE);
+                next.setVisibility(i < paths.size() - 1 ? View.VISIBLE : View.INVISIBLE);
+                pv.reset();
+                Bitmap small = thumbs.get(p);
+                if (small != null) pv.setBitmap(small);
+                else pv.setPlaceholder(DocFileCard.kindIcon(DocFileCard.kind(new File(p).getName())));
+                try {
+                    loader.execute(() -> {
+                        final Bitmap big = makeThumb(p, 1600);
+                        if (big == null) return;
+                        ui.post(() -> { if (my == token[0] && dlg.isShowing()) pv.setBitmap(big); });
+                    });
+                } catch (Exception ignored) { }
+            }
+        };
+        PageViewer.Nav nav = dir -> {
+            int n = cur[0] + dir;
+            if (n < 0 || n >= paths.size()) return;
+            cur[0] = n;
+            show.run();
+        };
+        pv.nav = nav;
+        prev.setOnClickListener(v -> nav.go(-1));
+        next.setOnClickListener(v -> nav.go(1));
+
+        dlg.setContentView(root);
+        dlg.show();
+        show.run();
+    }
+
+    /** One page, shown large: pinch or double-tap to zoom, drag to pan, swipe sideways to change page. */
+    private static final class PageViewer extends FrameLayout {
+        interface Nav { void go(int dir); }
+
+        final ImageView img;
+        Nav nav;
+        private final ScaleGestureDetector sgd;
+        private final GestureDetector gd;
+        private float scale = 1f, tx, ty;
+
+        PageViewer(android.content.Context c) {
+            super(c);
+            img = new ImageView(c);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            addView(img, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            sgd = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector d) {
+                    scale = Math.max(1f, Math.min(5f, scale * d.getScaleFactor()));
+                    apply();
+                    return true;
+                }
+            });
+            gd = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                    if (scale > 1.01f) { tx -= dx; ty -= dy; apply(); }
+                    return true;
+                }
+                @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                    if (scale <= 1.01f && nav != null && Math.abs(vx) > Math.abs(vy) && Math.abs(vx) > 700f)
+                        nav.go(vx < 0 ? 1 : -1);
+                    return true;
+                }
+                @Override public boolean onDoubleTap(MotionEvent e) {
+                    scale = scale > 1.01f ? 1f : 2.5f;
+                    tx = 0; ty = 0;
+                    apply();
+                    return true;
+                }
+            });
+        }
+
+        void reset() { scale = 1f; tx = 0f; ty = 0f; apply(); }
+
+        void setBitmap(Bitmap b) {
+            img.clearColorFilter();
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setImageBitmap(b);
+        }
+
+        void setPlaceholder(int res) {
+            img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            img.setImageResource(res);
+            img.setColorFilter(0xFF9AA0A6);
+        }
+
+        private void apply() {
+            float mx = (scale - 1f) * getWidth() / 2f, my = (scale - 1f) * getHeight() / 2f;
+            tx = Math.max(-mx, Math.min(mx, tx));
+            ty = Math.max(-my, Math.min(my, ty));
+            if (scale <= 1f) { tx = 0f; ty = 0f; }
+            img.setScaleX(scale);
+            img.setScaleY(scale);
+            img.setTranslationX(tx);
+            img.setTranslationY(ty);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            sgd.onTouchEvent(e);
+            if (!sgd.isInProgress() && e.getPointerCount() == 1) gd.onTouchEvent(e);
+            return true;
+        }
+    }
+
+    /** Opens the file in the phone's own viewer (the "Open in app" link of the full-screen view). */
     private void openFile(String p) {
         try {
             int k = DocFileCard.kind(new File(p).getName());
@@ -194,15 +351,14 @@ public class ReorderPagesActivity extends Activity {
         }
     }
 
-    /** Page at position from goes to the place of the page at position to; the card saves it right away. */
+    /** The two pages change places and nothing else moves; the card saves it right away. */
     private void moveTo(int from, int to) {
         if (from < 0 || to < 0 || from >= paths.size() || to >= paths.size() || from == to) return;
-        if (!DocMove.reorder(this, paths.get(from), paths.get(to))) {
-            Toast.makeText(this, "Could not move this page", Toast.LENGTH_SHORT).show();
+        if (!DocMove.swap(this, paths.get(from), paths.get(to))) {
+            Toast.makeText(this, "Could not swap these pages", Toast.LENGTH_SHORT).show();
             return;
         }
-        String moved = paths.remove(from);
-        paths.add(to, moved);
+        java.util.Collections.swap(paths, from, to);
         changed = true;
         buildGrid();
     }
@@ -231,7 +387,7 @@ public class ReorderPagesActivity extends Activity {
         iv.setColorFilter(0xFF9AA0A6);
         try {
             loader.execute(() -> {
-                final Bitmap t = makeThumb(p);
+                final Bitmap t = makeThumb(p, THUMB_W);
                 if (t == null) return;
                 thumbs.put(p, t);
                 ui.post(() -> {
@@ -245,22 +401,22 @@ public class ReorderPagesActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    private static Bitmap makeThumb(String path) {
+    private static Bitmap makeThumb(String path, int w) {
         try {
             int k = DocFileCard.kind(new File(path).getName());
-            if (k == 0) return pdfThumb(path);
-            if (k == 2) return imageThumb(path);
+            if (k == 0) return pdfThumb(path, w);
+            if (k == 2) return imageThumb(path, w);
         } catch (Throwable ignored) { }
         return null;
     }
 
-    private static Bitmap pdfThumb(String path) throws Exception {
+    private static Bitmap pdfThumb(String path, int w) throws Exception {
         try (ParcelFileDescriptor pfd = ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY);
              PdfRenderer r = new PdfRenderer(pfd)) {
             if (r.getPageCount() == 0) return null;
             try (PdfRenderer.Page pg = r.openPage(0)) {
-                int h = Math.max(1, (int) ((long) THUMB_W * pg.getHeight() / Math.max(1, pg.getWidth())));
-                Bitmap bm = Bitmap.createBitmap(THUMB_W, h, Bitmap.Config.ARGB_8888);
+                int h = Math.max(1, (int) ((long) w * pg.getHeight() / Math.max(1, pg.getWidth())));
+                Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 bm.eraseColor(Color.WHITE);
                 pg.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                 return bm;
@@ -268,12 +424,12 @@ public class ReorderPagesActivity extends Activity {
         }
     }
 
-    private static Bitmap imageThumb(String path) {
+    private static Bitmap imageThumb(String path, int w) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(path, o);
         int s = 1;
-        while (o.outWidth / (s * 2) >= THUMB_W && o.outHeight / (s * 2) >= THUMB_W) s *= 2;
+        while (o.outWidth / (s * 2) >= w && o.outHeight / (s * 2) >= w) s *= 2;
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = s;
         d.inPreferredConfig = Bitmap.Config.RGB_565;
