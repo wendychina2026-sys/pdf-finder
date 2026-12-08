@@ -136,6 +136,7 @@ public class ReorderPagesActivity extends Activity {
             cell.addView(num);
             loadThumb(p, iv);
 
+            cell.setOnClickListener(v -> openFile(p));
             cell.setOnLongClickListener(v -> {
                 v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 ClipData cd = ClipData.newPlainText("page", p);
@@ -175,6 +176,21 @@ public class ReorderPagesActivity extends Activity {
             lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             lp.setMargins(margin, margin, margin, margin);
             grid.addView(cell, lp);
+        }
+    }
+
+    /** Tap on a page: open that file full size so its content can be read. */
+    private void openFile(String p) {
+        try {
+            int k = DocFileCard.kind(new File(p).getName());
+            String mime = k == 0 ? "application/pdf" : k == 2 ? "image/*"
+                    : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            android.content.Intent in = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            in.setDataAndType(PhotoFlow.uri(this, new File(p)), mime);
+            in.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(in);
+        } catch (Exception e) {
+            Toast.makeText(this, "No app found to open this file", Toast.LENGTH_SHORT).show();
         }
     }
 
