@@ -57,6 +57,7 @@ final class DocFileCard {
 
     static final class Actions {
         Runnable open, save, edit, replace, share, delete, files, details, path, add, notes;
+        Runnable reorder;       // several files on this card: "Reorder pages" icon after the add button
         Runnable viewPdf;       // several files on this card: "View as one PDF" button under the action row
     }
 
@@ -365,6 +366,7 @@ final class DocFileCard {
         }
         if (act.edit != null) row.addView(iconBtn(a, R.drawable.ic_edit, info, "Edit document", act.edit), ilp(a));
         if (act.add != null) row.addView(iconBtn(a, R.drawable.ic_add_circle, gold, "Add another image / PDF to this card", act.add), ilp(a));
+        if (act.reorder != null) row.addView(iconBtn(a, R.drawable.ic_reorder_pages, info, "Reorder pages", act.reorder), ilp(a));
         if (act.files != null) row.addView(iconBtn(a, R.drawable.ic_image, gold, "Manage files (add / replace / delete / reorder)", act.files), ilp(a));
         else if (act.replace != null) row.addView(iconBtn(a, R.drawable.ic_replace, gold, "Replace file", act.replace), ilp(a));
         if (act.share != null) row.addView(iconBtn(a, R.drawable.ic_share, AppTheme.sub(a), "Share file", act.share), ilp(a));

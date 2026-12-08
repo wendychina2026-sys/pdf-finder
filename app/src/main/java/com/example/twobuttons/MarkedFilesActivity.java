@@ -1651,6 +1651,7 @@ public class MarkedFilesActivity extends BaseActivity {
             act.edit = () -> editItem(it);
             act.notes = () -> editCardNotes(it);
             act.add = () -> addFiles(it);
+            if (!it.extras.isEmpty()) act.reorder = () -> openReorder(it, DocFileCard.stem(info.name));
             act.path = !it.extras.isEmpty() ? null : () -> showPath(it);
             // a multi-file card has Open / info / edit / share on every file row
             act.share = !it.extras.isEmpty() ? null : () -> {
@@ -1725,6 +1726,18 @@ public class MarkedFilesActivity extends BaseActivity {
     }
 
     private static final int REQ_ADD = 72;
+    private static final int REQ_REORDER = 73;
+
+    /** "Reorder pages": every file of this card as a thumbnail grid; long-press and drag to reorder. */
+    private void openReorder(Item it, String title) {
+        ArrayList<String> ps = new ArrayList<>();
+        ps.add(it.path);
+        for (Item g : it.extras) ps.add(g.path);
+        Intent in = new Intent(this, ReorderPagesActivity.class);
+        in.putStringArrayListExtra(ReorderPagesActivity.EXTRA_PATHS, ps);
+        in.putExtra(ReorderPagesActivity.EXTRA_TITLE, title);
+        startActivityForResult(in, REQ_REORDER);
+    }
     private Item addTarget;
     private Item addRow;       // set when the add started from a file row (null = card-level add)
 
@@ -1752,6 +1765,7 @@ public class MarkedFilesActivity extends BaseActivity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_REORDER) { if (res == RESULT_OK) reload(); return; }
         if (req != REQ_ADD || res != RESULT_OK || data == null || addTarget == null) return;
         final Item it = addTarget;
         addTarget = null;
