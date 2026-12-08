@@ -74,9 +74,11 @@ public class MarkedFilesActivity extends BaseActivity {
         final boolean open;
         final boolean sub;      // a sub-category heading inside a category
         final String key;       // what is remembered as open / closed
-        CatHeader(String name, int count, boolean open) { this(name, count, open, false, name); }
-        CatHeader(String name, int count, boolean open, boolean sub, String key) {
-            this.name = name; this.count = count; this.open = open; this.sub = sub; this.key = key;
+        final List<Item> cards; // every card under this heading (for "View all as one PDF")
+        CatHeader(String name, int count, boolean open) { this(name, count, open, false, name, null); }
+        CatHeader(String name, int count, boolean open, List<Item> cards) { this(name, count, open, false, name, cards); }
+        CatHeader(String name, int count, boolean open, boolean sub, String key, List<Item> cards) {
+            this.name = name; this.count = count; this.open = open; this.sub = sub; this.key = key; this.cards = cards;
         }
     }
 
@@ -467,12 +469,12 @@ public class MarkedFilesActivity extends BaseActivity {
                     for (java.util.Map.Entry<String, List<Item>> e : by.entrySet()) {
                         String nm = genCatOf(e.getValue().get(0));
                         boolean o = forceOpen || openCats.contains(catKey(nm));
-                        rows.add(new CatHeader(nm, e.getValue().size(), o));
+                        rows.add(new CatHeader(nm, e.getValue().size(), o, e.getValue()));
                         if (o) addWithSubs(nm, e.getValue(), forceOpen);
                     }
                     if (!none.isEmpty()) {
                         boolean o = forceOpen || openCats.contains(catKey("No category"));
-                        rows.add(new CatHeader("No category", none.size(), o));
+                        rows.add(new CatHeader("No category", none.size(), o, none));
                         if (o) rows.addAll(none);
                     }
                 }
@@ -523,7 +525,7 @@ public class MarkedFilesActivity extends BaseActivity {
             String nm = genSubOf(e.getValue().get(0));
             String key = catKey(cat) + "/" + catKey(nm);
             boolean o = forceOpen || openCats.contains(catKey(key));
-            rows.add(new CatHeader(nm, e.getValue().size(), o, true, key));
+            rows.add(new CatHeader(nm, e.getValue().size(), o, true, key, e.getValue()));
             if (o) rows.addAll(e.getValue());
         }
     }
@@ -726,6 +728,18 @@ public class MarkedFilesActivity extends BaseActivity {
         tx.addView(CaseViews.text(c, h.name, 15, AppTheme.text(c), true));
         tx.addView(CaseViews.text(c, h.count + (h.count == 1 ? " card" : " cards"), 12, AppTheme.sub(c), false));
         card.addView(tx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (!pickMode && h.cards != null && !h.cards.isEmpty()) {
+            // one button: every card under this heading (images and PDFs) joined and opened as one PDF
+            LinearLayout merge = new LinearLayout(c);
+            merge.setGravity(Gravity.CENTER);
+            merge.setBackground(CaseViews.box(c, 0x22E5484D, 12, 0x33E5484D, 1));
+            merge.addView(CaseViews.icon(c, R.drawable.ic_pdf, DocFileCard.PDF_RED, 20));
+            merge.setContentDescription("View all cards of " + h.name + " as one PDF");
+            merge.setOnClickListener(v -> viewCardsAsOnePdf(h.name, h.cards));
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(CaseViews.dp(c, 40), CaseViews.dp(c, 40));
+            mlp.rightMargin = CaseViews.dp(c, 8);
+            card.addView(merge, mlp);
+        }
         ImageView arrow = CaseViews.icon(c, R.drawable.ic_expand_more, AppTheme.accent(c), 24);
         arrow.setRotation(h.open ? 180f : 0f);
         arrow.setContentDescription((h.open ? "Collapse " : "Expand ") + h.name);
@@ -767,6 +781,30 @@ public class MarkedFilesActivity extends BaseActivity {
         outer.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return outer;
+    }
+
+    /** Every file of every card under one heading (images and PDFs, in the order shown) as one PDF. */
+    private void viewCardsAsOnePdf(String title, List<Item> cards) {
+        List<android.net.Uri> us = new ArrayList<>();
+        Map<String, Map<Integer, String>> pageMarks = new java.util.HashMap<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        try {
+            for (Item cd : cards) {
+                List<Item> fs = new ArrayList<>();
+                fs.add(cd);
+                fs.addAll(cd.extras);
+                for (Item f : fs) {
+                    if (f.path == null || !seen.add(f.path) || !new File(f.path).exists()) continue;
+                    android.net.Uri u = PhotoFlow.uri(this, new File(f.path));
+                    us.add(u);
+                    pageMarks.put(u.toString(), f.marks);
+                }
+            }
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "Cannot read these files", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        DocFileCard.viewAsOnePdf(this, us, title, pageMarks);
     }
 
     // ---------- folder icon color (long-press a folder card) ----------
