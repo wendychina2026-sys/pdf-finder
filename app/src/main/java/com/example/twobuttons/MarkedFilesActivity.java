@@ -642,7 +642,8 @@ public class MarkedFilesActivity extends BaseActivity {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(CaseViews.dp(c, 14), CaseViews.dp(c, 14), CaseViews.dp(c, 14), CaseViews.dp(c, 14));
         card.setBackground(CaseViews.box(c, AppTheme.card(c), 16, AppTheme.cardStroke(c), 1));
-        card.addView(CaseViews.icon(c, R.drawable.ic_folder, AppTheme.accent(c), 30));
+        final String fkey = "case:" + g.matter;
+        card.addView(CaseViews.icon(c, R.drawable.ic_folder, folderTint(fkey), 30));
         LinearLayout tx = new LinearLayout(c);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(CaseViews.dp(c, 12), 0, CaseViews.dp(c, 8), 0);
@@ -655,6 +656,11 @@ public class MarkedFilesActivity extends BaseActivity {
         arrow.setContentDescription((g.open ? "Collapse " : "Expand ") + g.matter);
         card.addView(arrow, new LinearLayout.LayoutParams(CaseViews.dp(c, 32), CaseViews.dp(c, 32)));
         card.setOnClickListener(v -> toggleCase(g.matter));
+        if (!pickMode) card.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            pickFolderColor(fkey, g.matter);
+            return true;
+        });
         outer.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return outer;
@@ -679,7 +685,7 @@ public class MarkedFilesActivity extends BaseActivity {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(CaseViews.dp(c, 14), CaseViews.dp(c, 14), CaseViews.dp(c, 14), CaseViews.dp(c, 14));
         card.setBackground(CaseViews.box(c, AppTheme.card(c), 16, AppTheme.cardStroke(c), 1));
-        card.addView(CaseViews.icon(c, R.drawable.ic_folder, AppTheme.accent(c), 30));
+        card.addView(CaseViews.icon(c, R.drawable.ic_folder, folderTint("general"), 30));
         LinearLayout tx = new LinearLayout(c);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(CaseViews.dp(c, 12), 0, CaseViews.dp(c, 8), 0);
@@ -692,6 +698,11 @@ public class MarkedFilesActivity extends BaseActivity {
         arrow.setContentDescription(g.open ? "Collapse General Document Vault" : "Expand General Document Vault");
         card.addView(arrow, new LinearLayout.LayoutParams(CaseViews.dp(c, 32), CaseViews.dp(c, 32)));
         card.setOnClickListener(v -> onTap.run());
+        if (!pickMode) card.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            pickFolderColor("general", "General Document Vault");
+            return true;
+        });
         outer.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return outer;
@@ -707,7 +718,8 @@ public class MarkedFilesActivity extends BaseActivity {
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(CaseViews.dp(c, 12), CaseViews.dp(c, 10), CaseViews.dp(c, 12), CaseViews.dp(c, 10));
         card.setBackground(CaseViews.box(c, AppTheme.card(c), 14, AppTheme.cardStroke(c), 1));
-        card.addView(CaseViews.icon(c, R.drawable.ic_folder, AppTheme.accent(c), 22));
+        final String fkey = h.sub ? "sub:" + h.key : "cat:" + catKey(h.name);
+        card.addView(CaseViews.icon(c, R.drawable.ic_folder, folderTint(fkey), 22));
         LinearLayout tx = new LinearLayout(c);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(CaseViews.dp(c, 10), 0, CaseViews.dp(c, 8), 0);
@@ -735,16 +747,52 @@ public class MarkedFilesActivity extends BaseActivity {
                     case android.view.DragEvent.ACTION_DRAG_EXITED: vw.setAlpha(1f); return true;
                     case android.view.DragEvent.ACTION_DROP:
                         vw.setAlpha(1f);
-                        if (mine) c.moveCat((String) ((Object[]) st)[1], h.name);
+                        if (mine) {
+                            String from = (String) ((Object[]) st)[1];
+                            // held and let go on the same folder = no move: offer the folder colors instead
+                            if (catKey(from).equals(catKey(h.name))) c.pickFolderColor(fkey, h.name);
+                            else c.moveCat(from, h.name);
+                        }
                         return true;
                     case android.view.DragEvent.ACTION_DRAG_ENDED: vw.setAlpha(1f); return true;
                     default: return false;
                 }
             });
         }
+        if (!pickMode && (h.sub || h.name.equals("No category"))) card.setOnLongClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            pickFolderColor(fkey, h.name);
+            return true;
+        });
         outer.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return outer;
+    }
+
+    // ---------- folder icon color (long-press a folder card) ----------
+
+    private static final String[] FC_NAMES = {"Default", "\uD83D\uDD35 Blue", "\uD83D\uDD34 Red", "\uD83D\uDFE2 Green",
+            "\uD83D\uDFE0 Orange", "\uD83D\uDFE1 Yellow", "\uD83D\uDFE3 Purple", "\uD83D\uDFE4 Brown", "\u26AA Grey"};
+    private static final int[] FC_VALUES = {0, 0xFF1E6FE0, 0xFFE03131, 0xFF2F9E44,
+            0xFFF08C00, 0xFFFAB005, 0xFF7048E8, 0xFF8D5A2B, 0xFF868E96};
+
+    /** Folder icon color saved for this card, or the normal accent color. */
+    private int folderTint(String key) {
+        int v = getSharedPreferences("folder_colors", MODE_PRIVATE).getInt(key, 0);
+        return v == 0 ? AppTheme.accent(this) : v;
+    }
+
+    private void pickFolderColor(final String key, String title) {
+        int cur = getSharedPreferences("folder_colors", MODE_PRIVATE).getInt(key, 0);
+        int sel = 0;
+        for (int i = 0; i < FC_VALUES.length; i++) if (FC_VALUES[i] == cur) sel = i;
+        PickerDialogs.optionSheet(this, "Folder icon color", title, java.util.Arrays.asList(FC_NAMES), sel, idx -> {
+            android.content.SharedPreferences.Editor ed = getSharedPreferences("folder_colors", MODE_PRIVATE).edit();
+            if (FC_VALUES[idx] == 0) ed.remove(key); else ed.putInt(key, FC_VALUES[idx]);
+            ed.apply();
+            buildRows(search.getText().toString().trim().toLowerCase(Locale.ROOT));
+            adapter.notifyDataSetChanged();
+        });
     }
 
     // ---------- filter box (sliders button next to the search box) ----------
