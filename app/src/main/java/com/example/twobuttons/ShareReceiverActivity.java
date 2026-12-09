@@ -198,6 +198,7 @@ public class ShareReceiverActivity extends Activity {
         if (genCat != null && !genCat.isEmpty()) i.putExtra(NewCaseActivity.EXTRA_UPLOAD_GENCAT, genCat);
         if (genSub != null && !genSub.isEmpty()) i.putExtra(NewCaseActivity.EXTRA_UPLOAD_GENSUB, genSub);
         i.putExtra(MultiDocDetector.EXTRA_MODE, multiMode);
+        if (matter == null) i.putExtra(NewCaseActivity.EXTRA_UPLOAD_GENERAL, true);     // no matter chosen = General Document Vault
         i.putExtra(NewCaseActivity.EXTRA_UPLOAD_PDF, files.get(0).getAbsolutePath());
         if (files.size() > 1) {
             ArrayList<String> rest = new ArrayList<>();

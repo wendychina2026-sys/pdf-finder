@@ -139,7 +139,10 @@ public class NewCaseActivity extends BaseActivity {
     /** Share sheet "saved category": the General card category (e.g. MCD) the new card(s) go under. */
     static final String EXTRA_UPLOAD_GENCAT = "upload_gencat";
     static final String EXTRA_UPLOAD_GENSUB = "upload_gensub";
+    /** Shared files meant for the General Document Vault (New General card / New card in a saved category): Attach to Matter starts on the Vault, never on Create new case. */
+    static final String EXTRA_UPLOAD_GENERAL = "upload_general";
     private String markerGenCat = "";
+    private boolean markerGeneral = false;
     private String markerGenSub = "";
     /** Details already typed in the Category marker (Create new case): the upload box is filled and saved by itself. */
     static final String EXTRA_UPLOAD_NAME = "upload_name";
@@ -251,6 +254,7 @@ public class NewCaseActivity extends BaseActivity {
                 : getIntent().getIntExtra(MultiDocDetector.EXTRA_MODE, MultiDocDetector.ASK);
         String mm = getIntent().getStringExtra(EXTRA_UPLOAD_MATTER);
         markerMatter = (mm == null || savedInstanceState != null) ? "" : mm;
+        markerGeneral = savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_UPLOAD_GENERAL, false);
         String mgc = getIntent().getStringExtra(EXTRA_UPLOAD_GENCAT);
         markerGenCat = (mgc == null || savedInstanceState != null) ? "" : mgc.trim();
         String mgs = getIntent().getStringExtra(EXTRA_UPLOAD_GENSUB);
@@ -1185,6 +1189,8 @@ public class NewCaseActivity extends BaseActivity {
         markerPdf = "";
         final String markerMatterPick = markerMatter;
         markerMatter = "";
+        final boolean generalRoute = markerGeneral;
+        markerGeneral = false;
         final String markerNamePick = markerName;
         final String markerStagePick = markerStage;
         markerName = "";
@@ -1216,7 +1222,7 @@ public class NewCaseActivity extends BaseActivity {
         final String[] catSel = {fromMarker ? markedCategory(marks) : ""};      // nothing pre-selected; empty saves as "Other"
         final boolean[] autoCat = {fromMarker && !marks.isEmpty()};   // category still follows the marked pages
         final List<DiaryStore.HCase> cases = store.cases();
-        final String[] matterSel = {markerChoseMatter ? CREATE_NEW_CASE : general};
+        final String[] matterSel = {markerChoseMatter && !generalRoute ? CREATE_NEW_CASE : general};
         if (fromMarker && !markerMatterPick.isEmpty()) {      // the choice made in the marker's Attach to Matter
             if (markerMatterPick.equals(MatterPicker.VAULT) || markerMatterPick.equals("General Document Vault")) {
                 matterSel[0] = general;
@@ -1405,7 +1411,7 @@ public class NewCaseActivity extends BaseActivity {
             for (View hv : new View[]{nameLbl, name, genBox, catLbl, (View) catTv.getTag(), stageBox}) hv.setVisibility(View.GONE);
             autoCat[0] = false;
             // Attach to Matter stays usable; files start on "Create new case" (the case being made on this page)
-            if (matterSel[0].equals(general)) matterSel[0] = CREATE_NEW_CASE;
+            if (matterSel[0].equals(general) && !generalRoute) matterSel[0] = CREATE_NEW_CASE;     // General route stays on the Vault
             setChosen(matterTv, matterSel[0], general);
         };
         if (multi[0]) applyMulti.run();
