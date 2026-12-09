@@ -222,7 +222,7 @@ public class ShareReceiverActivity extends Activity {
     private static final String[] FOUR = {
             "New General card",
             "New card in a saved category",
-            "Attach to a saved General card",
+            "Attach to already saved card -General Category",
             "New case",
             "Attach to a saved case"};
 
@@ -434,8 +434,8 @@ public class ShareReceiverActivity extends Activity {
     private void askDetails(final ArrayList<File> files, final LegalStore.Doc d, final boolean pdf) {
         android.widget.LinearLayout form = LegalUi.form(this);
         final android.widget.EditText nameEt = LegalUi.text(this, form,
-                files.size() > 1 ? "Name / caption (numbered 1, 2, 3...)" : "File name / caption",
-                DocFileCard.stem(files.get(0).getName()));
+                files.size() > 1 ? "Name / caption (optional, numbered 1, 2, 3...)" : "File name / caption (optional)",
+                "");
         String cur = d.category == null || d.category.equals("Multiple") ? "" : d.category;
         final CategoryPicker cp = new CategoryPicker(this, form, cur);
         final String[] stg = {d.stage == null ? "" : d.stage};
@@ -472,12 +472,19 @@ public class ShareReceiverActivity extends Activity {
                 .create();
         dlg.show();
         dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!LegalUi.need(this, nameEt, "File name")) return;
-            pendingName = LegalUi.str(nameEt);
-            pendingCat = cp.get().trim();
-            pendingStage = stg[0];
-            dlg.dismiss();
-            manageThenAttach(files, d, pdf);
+            final String typed = LegalUi.str(nameEt).trim();
+            final Runnable go = () -> {
+                pendingName = typed.isEmpty() ? null : typed;
+                pendingCat = cp.get().trim();
+                pendingStage = stg[0];
+                dlg.dismiss();
+                manageThenAttach(files, d, pdf);
+            };
+            if (typed.isEmpty()) {
+                PickerDialogs.confirm(this, "No file name",
+                        "File name is blank. Files will be named \"" + DocFileCard.stem(d.name) + "\" + 1, 2, 3... Continue?",
+                        "OK", go);
+            } else go.run();
         });
     }
 
@@ -495,8 +502,16 @@ public class ShareReceiverActivity extends Activity {
         }
     }
 
-    private void applyCaption(File moved, int idx, int total) {
-        if (pendingName == null || moved == null) return;
+    /** pos = 1-based place of this file in the card's final order; used for the blank-name numbering. */
+    private void applyCaption(File moved, int idx, int total) { applyCaption(moved, idx, total, -1, null); }
+
+    private void applyCaption(File moved, int idx, int total, int pos, LegalStore.Doc d) {
+        if (moved == null) return;
+        if (pendingName == null) {          // blank: card's name + running number
+            if (d == null || pos < 1) return;
+            FileCaption.set(this, moved.getAbsolutePath(), DocFileCard.stem(d.name) + " (" + pos + ")");
+            return;
+        }
         FileCaption.set(this, moved.getAbsolutePath(), total > 1 ? pendingName + " (" + (idx + 1) + ")" : pendingName);
     }
 
@@ -530,7 +545,7 @@ public class ShareReceiverActivity extends Activity {
             if (f != null) {
                 int n = 0;
                 for (File x : files) { if (x == f) break; n++; }
-                return pendingName == null ? DocFileCard.stem(f.getName())
+                return pendingName == null ? DocFileCard.stem(d.name) + " (" + (order.indexOf(us) + 1) + ")"
                         : (files.size() > 1 ? pendingName + " (" + (n + 1) + ")" : pendingName);
             }
             File ex = byUri.get(us);
@@ -568,7 +583,7 @@ public class ShareReceiverActivity extends Activity {
             if (moved == null) continue;
             finalList.add(PhotoFlow.uri(this, moved));
             String path = moved.getAbsolutePath();
-            applyCaption(moved, ii++, incoming.size());
+            applyCaption(moved, ii++, incoming.size(), finalList.size(), d);
             movedAll.add(moved);
             if (pendingCat != null && !pendingCat.isEmpty()) {
                 ms.set(path, 0, pendingCat);
@@ -609,7 +624,7 @@ public class ShareReceiverActivity extends Activity {
             d.more.add(u);
             String path = moved.getAbsolutePath();
             if (firstAdded == null) firstAdded = moved;
-            applyCaption(moved, files.indexOf(f), files.size());
+            applyCaption(moved, files.indexOf(f), files.size(), 1 + (d.uri == null || d.uri.isEmpty() ? 0 : 1) + d.more.size() - 1, d);
             movedAll.add(moved);
             if (pdf && pendingCat != null && !pendingCat.isEmpty()) {
                 int pc = Math.max(1, DocEdit.pageCount(moved));      // every page starts in the chosen type; refine in the marker

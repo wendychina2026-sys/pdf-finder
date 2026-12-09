@@ -58,6 +58,7 @@ public class MarkedFilesActivity extends BaseActivity {
     private final List<Item> all = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
     private final List<Object> rows = new ArrayList<>();   // what the list shows: a GeneralGroup header, then its cards when open, then case cards
+    private final java.util.Set<String> pickOpen = new java.util.HashSet<>();   // pick mode: categories start closed, state not saved
     private boolean generalOpen;                          // General Document Vault group expanded?
     private BaseAdapter adapter;
 
@@ -464,7 +465,7 @@ public class MarkedFilesActivity extends BaseActivity {
                         if (l == null) { l = new ArrayList<>(); by.put(c, l); }
                         l.add(m);
                     }
-                    boolean forceOpen = !q.isEmpty() || pickMode;   // searching / picking must show the matches
+                    boolean forceOpen = !q.isEmpty();   // searching must show the matches; picking starts with every category closed
                     java.util.Set<String> openCats = openCatSet();
                     for (java.util.Map.Entry<String, List<Item>> e : by.entrySet()) {
                         String nm = genCatOf(e.getValue().get(0));
@@ -608,6 +609,7 @@ public class MarkedFilesActivity extends BaseActivity {
     private static String catKey(String name) { return name.trim().toLowerCase(Locale.ROOT); }
 
     private java.util.Set<String> openCatSet() {
+        if (pickMode) return new java.util.HashSet<>(pickOpen);
         return new java.util.HashSet<>(getSharedPreferences("vault_ui", MODE_PRIVATE)
                 .getStringSet("gen_cat_open", new java.util.HashSet<String>()));
     }
@@ -616,7 +618,8 @@ public class MarkedFilesActivity extends BaseActivity {
         java.util.Set<String> s = openCatSet();
         String k = catKey(name);
         if (!s.remove(k)) s.add(k);
-        getSharedPreferences("vault_ui", MODE_PRIVATE).edit().putStringSet("gen_cat_open", s).apply();
+        if (pickMode) { pickOpen.clear(); pickOpen.addAll(s); }
+        else getSharedPreferences("vault_ui", MODE_PRIVATE).edit().putStringSet("gen_cat_open", s).apply();
         buildRows(search.getText().toString().trim().toLowerCase(Locale.ROOT));
         adapter.notifyDataSetChanged();
     }
