@@ -17,9 +17,45 @@ class MarkStore {
     };
 
     private final SharedPreferences prefs;
+    /** page index (0-based) -> stage of THAT page; a page without one follows the file's stage. */
+    private final SharedPreferences stagePrefs;
 
     MarkStore(Context c) {
         prefs = c.getSharedPreferences("marks", Context.MODE_PRIVATE);
+        stagePrefs = c.getSharedPreferences("mark_stages", Context.MODE_PRIVATE);
+    }
+
+    Map<Integer, String> stages(String path) {
+        Map<Integer, String> out = new HashMap<>();
+        try {
+            JSONObject o = new JSONObject(stagePrefs.getString(path, "{}"));
+            Iterator<String> keys = o.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                String v = o.getString(k);
+                if (!v.isEmpty()) out.put(Integer.parseInt(k), v);
+            }
+        } catch (JSONException | NumberFormatException e) {
+            // corrupt data: return what we have
+        }
+        return out;
+    }
+
+    /** Empty stage = the page follows the file's stage again. */
+    void setStage(String path, int page, String stage) {
+        try {
+            JSONObject o = new JSONObject(stagePrefs.getString(path, "{}"));
+            if (stage == null || stage.trim().isEmpty()) o.remove(String.valueOf(page));
+            else o.put(String.valueOf(page), stage.trim());
+            if (o.length() == 0) stagePrefs.edit().remove(path).apply();
+            else stagePrefs.edit().putString(path, o.toString()).apply();
+        } catch (JSONException e) {
+            // ignore
+        }
+    }
+
+    void clearStages(String path) {
+        stagePrefs.edit().remove(path).apply();
     }
 
     // page index (0-based) -> sub-category name
@@ -56,11 +92,13 @@ class MarkStore {
         } catch (JSONException e) {
             // ignore
         }
+        setStage(path, page, "");
     }
 
-    /** Reset the whole file: every page mark of this PDF is removed. */
+    /** Reset the whole file: every page mark (and page stage) of this PDF is removed. */
     void clear(String path) {
         prefs.edit().remove(path).apply();
+        stagePrefs.edit().remove(path).apply();
     }
 
     /** The PDF moved to a new path: its page marks (and attached matter) follow it. */
@@ -83,6 +121,21 @@ class MarkStore {
                 } catch (JSONException ignored) { }
             }
             prefs.edit().remove(oldPath).putString(newPath, v).apply();
+        }
+        String sv = stagePrefs.getString(oldPath, null);
+        if (sv != null) {
+            String have = stagePrefs.getString(newPath, null);
+            try {
+                JSONObject keep = have == null ? new JSONObject() : new JSONObject(have);
+                JSONObject add = new JSONObject(sv);
+                Iterator<String> ks = add.keys();
+                while (ks.hasNext()) {
+                    String k = ks.next();
+                    if (!keep.has(k)) keep.put(k, add.get(k));
+                }
+                sv = keep.toString();
+            } catch (JSONException ignored) { }
+            stagePrefs.edit().remove(oldPath).putString(newPath, sv).apply();
         }
         SharedPreferences mp = c.getSharedPreferences("pdf_matters", Context.MODE_PRIVATE);
         String m = mp.getString(oldPath, null);
@@ -117,8 +170,14 @@ class MarkStore {
     /** Unmark every page of this PDF whose mark is cat or starts with cat › . */
     void removeCategory(String path, String cat) {
         Map<Integer, String> m = all(path);
+        java.util.List<Integer> gone = new java.util.ArrayList<>();
+        for (Map.Entry<Integer, String> e : m.entrySet())
+            if (e.getValue().equals(cat) || e.getValue().startsWith(cat + CategoryPicker.SEP)) gone.add(e.getKey());
         boolean changed = m.values().removeIf(v -> v.equals(cat) || v.startsWith(cat + CategoryPicker.SEP));
-        if (changed) save(path, m);
+        if (changed) {
+            save(path, m);
+            for (int pg : gone) setStage(path, pg, "");
+        }
     }
 
     private void save(String path, Map<Integer, String> m) {

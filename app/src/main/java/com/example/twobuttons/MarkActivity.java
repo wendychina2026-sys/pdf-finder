@@ -36,6 +36,7 @@ public class MarkActivity extends BaseActivity {
     private final LruCache<Integer, Bitmap> cache = new LruCache<>(3);
     private MarkStore store;
     private Map<Integer, String> marks;
+    private Map<Integer, String> pstages = new java.util.HashMap<>();   // page -> its own stage (empty: the file's stage)
     private PageAdapter pageAdapter;
     private String onlySub = "";
     private String addCat = "";      // category preselected by the Vault's add button
@@ -59,6 +60,7 @@ public class MarkActivity extends BaseActivity {
 
         store = new MarkStore(this);
         marks = store.all(path);
+        pstages = store.stages(path);
         String o = getIntent().getStringExtra("only_sub");
         onlySub = o == null ? "" : o;
         String ac = getIntent().getStringExtra("add_cat");
@@ -144,6 +146,7 @@ public class MarkActivity extends BaseActivity {
         chg.setBackground(CaseViews.box(this, 0x00000000, 8, IconPalette.pick(this, 0xFF1A237E, 0xFFFFD54F), 1));
         chg.setOnClickListener(v -> DocEdit.show(this, path, () -> {
             marks = store.all(path);        // a category change re-marks every page
+            pstages = store.stages(path);
             pageAdapter.notifyDataSetChanged();
             refreshInfo();
         }, np -> path = np));       // saving moved the file into the Vault folder: follow it
@@ -155,6 +158,17 @@ public class MarkActivity extends BaseActivity {
         addRow(card, "Attached to matter", DocEdit.matterOf(this, path));
         if (d != null && !d.stage.isEmpty()) addRow(card, "Stage", d.stage);
         if (!cat.isEmpty()) addRow(card, "Category", cat);
+        if (!pstages.isEmpty()) {
+            java.util.Map<String, java.util.List<Integer>> byStage = new java.util.LinkedHashMap<>();
+            for (Integer pg : new java.util.TreeSet<>(pstages.keySet()))
+                byStage.computeIfAbsent(pstages.get(pg), k -> new java.util.ArrayList<>()).add(pg);
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, java.util.List<Integer>> e : byStage.entrySet()) {
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(e.getKey()).append(": p ").append(DocEdit.Ranges.format(e.getValue()));
+            }
+            addRow(card, "Page stages", sb.toString());
+        }
         infoBox.addView(card);
     }
 
@@ -218,6 +232,12 @@ public class MarkActivity extends BaseActivity {
                 }, new java.util.HashMap<>(marks)), new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         FieldStyle.setDropdownValue(tv[0], chosen[0], "Select category");
+        final String[] stg = {pstages.get(page) == null ? "" : pstages.get(page)};
+        TextView sl = new TextView(this);
+        sl.setText("Stage of page " + (page + 1));
+        sl.setPadding(0, 24, 0, 0);
+        box.addView(sl);
+        DocEdit.stageDropdown(this, box, stg);
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
                 .setTitle(current == null ? "Mark page" : "Page mark")
@@ -236,6 +256,8 @@ public class MarkActivity extends BaseActivity {
                     .setPositiveButton("Remove", (d, w) -> {
                         store.remove(path, page);
                         marks.remove(page);
+                        pstages.remove(page);
+                        stg[0] = "";
                         pageAdapter.notifyDataSetChanged();
                         chosen[0] = "";
                         FieldStyle.setDropdownValue(tv[0], "", "Select category");
@@ -257,6 +279,7 @@ public class MarkActivity extends BaseActivity {
                         .setPositiveButton("Change", (d, w) -> {
                             store.set(path, page, chosen[0]);
                             marks.put(page, chosen[0]);
+                            saveStage(page, stg[0]);
                             keepInFolder();
                             pageAdapter.notifyDataSetChanged();
                             dlg.dismiss();
@@ -267,10 +290,17 @@ public class MarkActivity extends BaseActivity {
             }
             store.set(path, page, chosen[0]);
             marks.put(page, chosen[0]);
+            saveStage(page, stg[0]);
             keepInFolder();
             pageAdapter.notifyDataSetChanged();
             dlg.dismiss();
         });
+    }
+
+    private void saveStage(int page, String stage) {
+        store.setStage(path, page, stage);
+        if (stage == null || stage.trim().isEmpty()) pstages.remove(page);
+        else pstages.put(page, stage.trim());
     }
 
     /**
@@ -461,7 +491,8 @@ public class MarkActivity extends BaseActivity {
             r.label.setText("Page " + (pg + 1) + " / " + renderer.getPageCount());
             r.image.setImageBitmap(render(pg));
             if (sub != null) {
-                r.tag.setText("Mark as " + sub);
+                String ps = pstages.get(pg);
+                r.tag.setText("Mark as " + sub + (ps == null || ps.isEmpty() ? "" : "  \u2022  " + ps));
                 r.tag.setVisibility(View.VISIBLE);
                 r.badge.setVisibility(View.VISIBLE);
             } else {

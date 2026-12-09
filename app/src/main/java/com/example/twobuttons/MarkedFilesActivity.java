@@ -1168,8 +1168,14 @@ public class MarkedFilesActivity extends BaseActivity {
             head.addView(add, new LinearLayout.LayoutParams(CaseViews.dp(this, 30), CaseViews.dp(this, 30)));
             card.addView(head);
 
+            StringBuilder stTxt = new StringBuilder();
+            Map<Integer, String> pst = store.stages(it.path);
+            java.util.Map<String, List<Integer>> byStage = new java.util.LinkedHashMap<>();
+            for (int pg : pages) if (pst.get(pg) != null) byStage.computeIfAbsent(pst.get(pg), k -> new ArrayList<>()).add(pg);
+            for (Map.Entry<String, List<Integer>> se : byStage.entrySet())
+                stTxt.append("\nStage ").append(se.getKey()).append(": ").append(ranges(se.getValue()));
             TextView info = CaseViews.text(this, "Range: " + (pages.size() == 1 ? "page " : "pages ") + rangeText
-                    + "  (" + pages.size() + (pages.size() == 1 ? " page)" : " pages)"),
+                    + "  (" + pages.size() + (pages.size() == 1 ? " page)" : " pages)") + stTxt,
                     12, AppTheme.sub(this), false);
             info.setPadding(0, CaseViews.dp(this, 1), 0, CaseViews.dp(this, 6));
             card.addView(info);

@@ -55,9 +55,40 @@ final class DocEdit {
     }
 
 
+    /** Optional per-page / per-file Stage dropdown (same Stage list as everywhere). val[0] holds the pick; "" = follow the file's stage. */
+    static TextView stageDropdown(final Activity a, LinearLayout parent, final String[] val) {
+        final StageStore stages = new StageStore(a);
+        final TextView[] tv = new TextView[1];
+        final String hint = "Select stage (optional)";
+        final Runnable refresh = () -> FieldStyle.setDropdownValue(tv[0], val[0], hint);
+        tv[0] = FieldStyle.dropdown(a, parent, hint, v ->
+                PickerDialogs.stageSheet(a, "Stage", () -> stages.list(), val[0],
+                        s -> { val[0] = s; refresh.run(); },
+                        s -> stages.add(s),
+                        (old, neu) -> {
+                            stages.rename(old, neu);
+                            if (old.equals(val[0])) val[0] = neu;
+                            refresh.run();
+                        },
+                        gone -> {
+                            stages.delete(gone);
+                            if (gone.equals(val[0])) val[0] = "";
+                            refresh.run();
+                        },
+                        (i, j) -> stages.swap(i, j)),
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        refresh.run();
+        TextView clear = CaseViews.text(a, "Use the document's stage", 12, AppTheme.sub(a), true);
+        clear.setPadding(0, CaseViews.dp(a, 4), 0, 0);
+        clear.setOnClickListener(v -> { val[0] = ""; refresh.run(); });
+        parent.addView(clear);
+        return tv[0];
+    }
+
     /** Marker only: one row per page range, each with its own category. Reopening shows the current ranges. */
     static final class Ranges {
-        private static final class Row { android.widget.EditText pg; String cat = ""; View card; boolean auto; }
+        private static final class Row { android.widget.EditText pg; String cat = ""; String[] stage = {""}; View card; boolean auto; }
         private boolean syncing;
         private TextView addLink;               // "+ Add another range": only useful while pages are left over
         private final Activity a;
@@ -65,7 +96,7 @@ final class DocEdit {
         private final java.util.List<Row> rows = new ArrayList<>();
         private final int pc;
 
-        Ranges(Activity a, LinearLayout form, Map<Integer, String> marks, int pc) {
+        Ranges(Activity a, LinearLayout form, Map<Integer, String> marks, Map<Integer, String> stages, int pc) {
             this.a = a;
             this.pc = pc;
             LegalUi.label(a, form, "Pages and categories");
@@ -73,23 +104,28 @@ final class DocEdit {
             box.setOrientation(LinearLayout.VERTICAL);
             form.addView(box);
             if (marks.isEmpty()) {
-                addRow(pc > 1 ? "1-" + pc : "1", "");          // default: the whole PDF, just pick a category
+                addRow(pc > 1 ? "1-" + pc : "1", "", "");          // default: the whole PDF, just pick a category
             } else {
+                // pages sharing BOTH category and stage form one range
                 java.util.Map<String, java.util.List<Integer>> by = new java.util.LinkedHashMap<>();
                 for (Integer p : new java.util.TreeSet<>(marks.keySet())) {
-                    String c = marks.get(p);
-                    if (!by.containsKey(c)) by.put(c, new ArrayList<Integer>());
-                    by.get(c).add(p);
+                    String st = stages == null || stages.get(p) == null ? "" : stages.get(p);
+                    String key = marks.get(p) + "\u0001" + st;
+                    if (!by.containsKey(key)) by.put(key, new ArrayList<Integer>());
+                    by.get(key).add(p);
                 }
-                for (Map.Entry<String, java.util.List<Integer>> e : by.entrySet()) addRow(format(e.getValue()), e.getKey());
+                for (Map.Entry<String, java.util.List<Integer>> e : by.entrySet()) {
+                    String[] kv = e.getKey().split("\u0001", -1);
+                    addRow(format(e.getValue()), kv[0], kv.length > 1 ? kv[1] : "");
+                }
             }
             syncRest();
             TextView add = CaseViews.text(a, "+ Add another range", 13, IconPalette.pick(a, 0xFF1A237E, 0xFFFFD54F), true);
             addLink = add;
             add.setPadding(0, CaseViews.dp(a, 8), 0, CaseViews.dp(a, 2));
-            add.setOnClickListener(v -> addRow("", ""));
+            add.setOnClickListener(v -> addRow("", "", ""));
             form.addView(add);
-            TextView note = CaseViews.text(a, "Each range gets its own category. Pages left out stay unmarked. "
+            TextView note = CaseViews.text(a, "Each range gets its own category and (optionally) its own stage. Pages left out stay unmarked. "
                     + "Example: 1-3 Petition, 4-6 Evidence.", 11, AppTheme.sub(a), false);
             note.setPadding(0, CaseViews.dp(a, 2), 0, CaseViews.dp(a, 2));
             form.addView(note);
@@ -114,7 +150,7 @@ final class DocEdit {
                 if (!rest.isEmpty()) {
                     String t = format(rest);
                     if (auto == null) {
-                        Row n = addRow(t, "");
+                        Row n = addRow(t, "", "");
                         n.auto = true;
                     } else if (!auto.pg.getText().toString().equals(t)) {
                         auto.pg.setText(t);
@@ -129,9 +165,10 @@ final class DocEdit {
             }
         }
 
-        private Row addRow(String pages, String cat) {
+        private Row addRow(String pages, String cat, String stage) {
             final Row r = new Row();
             r.cat = cat;
+            r.stage[0] = stage == null ? "" : stage;
             LinearLayout card = new LinearLayout(a);
             card.setOrientation(LinearLayout.VERTICAL);
             int pad = CaseViews.dp(a, 8);
@@ -161,6 +198,8 @@ final class DocEdit {
                     }), new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             FieldStyle.setDropdownValue(tv[0], cat, "Select category");
+            LegalUi.label(a, card, "Stage of these pages");
+            stageDropdown(a, card, r.stage);
             TextView rm = CaseViews.text(a, "Remove range", 12, 0xFFD32F2F, true);
             rm.setPadding(0, CaseViews.dp(a, 6), 0, 0);
             rm.setOnClickListener(v -> {
@@ -225,11 +264,14 @@ final class DocEdit {
 
         /** Replaces every page mark of the file by these ranges (a later range wins an overlap). Returns the document category. */
         String apply(String path, MarkStore store) {
-            store.clear(path);
+            store.clear(path);                      // also clears the page stages
             Set<String> used = new TreeSet<>();
             for (Row r : rows) {
                 String c = r.cat.trim();
-                for (int p : parse(r.pg.getText().toString())) store.set(path, p, c);
+                for (int p : parse(r.pg.getText().toString())) {
+                    store.set(path, p, c);
+                    store.setStage(path, p, r.stage[0]);   // a later range wins an overlap, stage included
+                }
             }
             for (String c : store.all(path).values()) used.add(c);
             return used.size() == 1 ? used.iterator().next() : "Multiple";
@@ -365,6 +407,7 @@ final class DocEdit {
         final GenSubField gsf = new GenSubField(a, form, gcf, cur.genSub);  // third field: its sub-category
         final java.util.List<Ranges> rrs = new ArrayList<>();
         final java.util.List<CategoryPicker> cps = new ArrayList<>();
+        final java.util.List<String[]> imgStage = new ArrayList<>();     // per image / Word file: its own stage ("" = the document's)
         for (int i = 0; i < paths.size(); i++) {
             String p = paths.get(i);
             File f = new File(p);
@@ -374,11 +417,16 @@ final class DocEdit {
             form.addView(h);
             Map<Integer, String> mk = store.all(p);
             if (f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
-                rrs.add(new Ranges(a, form, mk, pageCount(f)));
+                rrs.add(new Ranges(a, form, mk, store.stages(p), pageCount(f)));
                 cps.add(null);
+                imgStage.add(null);
             } else {
                 rrs.add(null);
                 cps.add(new CategoryPicker(a, form, mk.isEmpty() ? "" : new TreeSet<>(mk.values()).iterator().next()));
+                String[] st = {store.stages(p).get(0) == null ? "" : store.stages(p).get(0)};
+                LegalUi.label(a, form, "Stage of this file");
+                stageDropdown(a, form, st);
+                imgStage.add(st);
             }
         }
         final MatterPicker mpk = new MatterPicker(a, form, matterOf(a, head), cur.stage, false);
@@ -405,7 +453,10 @@ final class DocEdit {
                     if (neu.isEmpty()) neu = "Other";
                     java.util.List<Integer> pg = new ArrayList<>(store.all(p).keySet());
                     if (pg.isEmpty()) pg.add(0);
-                    for (Integer x : pg) store.set(p, x, neu);
+                    for (Integer x : pg) {
+                        store.set(p, x, neu);
+                        store.setStage(p, x, imgStage.get(i)[0]);
+                    }
                 }
                 used.addAll(store.all(p).values());
             }
@@ -459,10 +510,10 @@ final class DocEdit {
         final CategoryPicker cp;
         final Ranges rr;
         final String[] multiNew = {null};      // several categories: one category picked here is set on ALL marked pages
-        if (a instanceof MarkActivity && pdf) {
-            // opened from the marker (direct share or reopened PDF): page ranges, each with its own category
+        if (pdf && (a instanceof MarkActivity || pageCount(f) > 1)) {
+            // multi-page PDF (marker, Vault, upload box): page ranges, each with its own category and stage
             cp = null;
-            rr = new Ranges(a, form, marks, pageCount(f));
+            rr = new Ranges(a, form, marks, store.stages(path), pageCount(f));
         } else if (cats.size() <= 1) {
             rr = null;
             cp = new CategoryPicker(a, form, cats.isEmpty() ? "" : cats.iterator().next());

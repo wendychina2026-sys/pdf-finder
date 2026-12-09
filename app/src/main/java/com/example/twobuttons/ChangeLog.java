@@ -18,6 +18,11 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("9 Dec 2026", "Stage for each page / each image",
+            "A multi-page PDF can now have a different Stage for each page range, not only a different Document Category. Edit (Document Vault, Upload Legal Document, Category marker) shows Category + Stage for every range.",
+            "In the Category marker, marking a page also asks its Stage; the page tile shows it and the details strip lists Page stages.",
+            "A card that holds several images / files: Edit shows a Stage for every image. Show details lists the stage of the pages under each category.",
+            "A page with no stage of its own follows the document's Stage (tap \"Use the document's stage\" to go back to it)."),
         new Entry("4 Dec 2026", "Filter button in Document Vault",
             "A sliders button sits inside the Document Vault search box. It opens a Filter box with tick lists (File type, Matter, Category, Stage) showing how many cards each has, Select all / Reset, and a Show N files button.",
             "A red badge on the button shows how many filters are on; filters work together with the typed search."),
