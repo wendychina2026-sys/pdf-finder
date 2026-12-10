@@ -18,6 +18,9 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("10 Dec 2026", "Order 5 Rule 20 on Applications",
+            "Picking the Document Category Applications (Bail / Interim / Exemption) now opens one more list: Order 5 Rule 20 or Other application. Works everywhere a category is chosen (New Case, Edit, later attach / add, Category marker, Share).",
+            "The saved category shows the choice, e.g. Applications (Bail / Interim / Exemption) › Order 5 Rule 20."),
         new Entry("9 Dec 2026", "Stage for each page / each image",
             "A multi-page PDF can now have a different Stage for each page range, not only a different Document Category. Edit (Document Vault, Upload Legal Document, Category marker) shows Category + Stage for every range.",
             "In the Category marker, marking a page also asks its Stage; the page tile shows it and the details strip lists Page stages.",

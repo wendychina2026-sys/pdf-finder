@@ -57,6 +57,8 @@ final class LegalStore {
     /** Next level of a category path (opens after picking it); empty when it has no sub-options. */
     static String[] docSubOptions(String path) {
         if (path.equals("Complaint")) return new String[]{"Written Complaint", "Complaint Copy", "Complaint Reply"};
+        if (path.equals("Applications (Bail / Interim / Exemption)"))
+            return new String[]{"Order 5 Rule 20", "Other application"};
         if (path.equals("Complaint › Written Complaint"))
             return new String[]{"Sent via Speed Post", "Delivered by Hand"};
         return new String[0];
