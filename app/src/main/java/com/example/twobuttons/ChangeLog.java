@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("10 Dec 2026", "Filter: Reset disabled when nothing selected",
+            "In the Document Vault Filter box, Reset is greyed out and does nothing until at least one option is ticked."),
         new Entry("10 Dec 2026", "Order 5 Rule 20 on Applications",
             "Picking the Document Category Applications (Bail / Interim / Exemption) now opens one more list: Order 5 Rule 20 or Other application. Works everywhere a category is chosen (New Case, Edit, later attach / add, Category marker, Share).",
             "The saved category shows the choice, e.g. Applications (Bail / Interim / Exemption) › Order 5 Rule 20."),

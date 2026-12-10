@@ -921,7 +921,14 @@ public class MarkedFilesActivity extends BaseActivity {
         final List<CheckBox> boxes = new ArrayList<>();
         final List<String[]> boxKey = new ArrayList<>();       // {facet, value} per box
         final TextView[] showBtn = new TextView[1];
+        final TextView[] resetBtn = new TextView[1];
         final Runnable refresh = () -> {
+            boolean any = false;
+            for (java.util.Set<String> v : work.values()) if (!v.isEmpty()) { any = true; break; }
+            if (resetBtn[0] != null) {
+                resetBtn[0].setEnabled(any);
+                resetBtn[0].setAlpha(any ? 1f : 0.4f);
+            }
             int n = countShown(work);
             showBtn[0].setText("Show " + n + (n == 1 ? " file" : " files"));
         };
@@ -947,6 +954,7 @@ public class MarkedFilesActivity extends BaseActivity {
         acts.addView(selAll);
         acts.addView(dot);
         acts.addView(reset);
+        resetBtn[0] = reset;
         panel.addView(acts, CaseViews.lp(c, 10, 6));
 
         ScrollView sv = new ScrollView(c);
