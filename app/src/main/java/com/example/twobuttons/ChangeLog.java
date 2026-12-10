@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("10 Dec 2026", "Vault search: matches in bold red",
+            "Typing in the Document Vault search box now turns the matching letters bold red on the card (document name, category, stage, party / matter name) as you type. The old \"Matched:\" line is gone. If the match is in Stage or card category, the card opens its details so the red text is visible."),
         new Entry("10 Dec 2026", "Share several files: clearer option text",
             "After confirming per-file for several shared files, the option \"New card in a saved category\" now reads \"Each file as a new card in existing saved General card category\"."),
         new Entry("10 Dec 2026", "Filter: Reset disabled when nothing selected",

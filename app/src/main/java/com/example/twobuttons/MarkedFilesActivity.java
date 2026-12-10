@@ -1559,7 +1559,7 @@ public class MarkedFilesActivity extends BaseActivity {
             info.category = headCats.size() == 1 ? headCats.iterator().next() : "Multiple";
             String m = getSharedPreferences("pdf_matters", MODE_PRIVATE).getString(it.path, "");
             info.matter = (m.isEmpty() || m.equals(MatterPicker.VAULT)) ? "General Document Vault" : m;
-            info.matchNote = matchNote(it, search.getText().toString().trim().toLowerCase(Locale.ROOT));
+            info.query = search.getText().toString().trim();
             info.hideMeta = true;       // type, size and date are in the (i) dialog
             info.hideFileName = true;   // file name is in the (i) dialog too
             info.notesFilled = !cardNote(it).isEmpty() || !caseNote(it).isEmpty();

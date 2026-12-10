@@ -49,7 +49,7 @@ final class DocFileCard {
         String tag = "";        // small orange line under "Attached to" (e.g. marks pending); tagClick runs on tap
         Runnable tagClick;
         boolean notesFilled;    // Document Vault: the attached case has notes (icon is lit)
-        String matchNote = "";  // search: where the typed text matched (Stage: Mediation ...)
+        String query = "";      // search: typed text, matches show bold red on the card
         String dragKey = "";    // identifies this card while a file row is dragged
         java.util.function.BiConsumer<Integer, Integer> reorder;          // (fromRow, toRow) after a drag-drop of a file row
         java.util.function.BiConsumer<View, android.view.DragEvent> dragMove;  // for edge auto-scroll
@@ -120,6 +120,7 @@ final class DocFileCard {
         head.setGravity(Gravity.CENTER_VERTICAL);
         String cat = in.category.isEmpty() ? "DOCUMENT" : in.category.toUpperCase(Locale.ROOT);
         TextView chip = CaseViews.text(a, cat, 11, gold, true);
+        chip.setText(Highlight.red(cat, in.query));
         chip.setSingleLine(true);
         chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
         chip.setPadding(dp(a, 10), dp(a, 4), dp(a, 10), dp(a, 4));
@@ -143,6 +144,7 @@ final class DocFileCard {
         title.setPadding(0, dp(a, 6), 0, 0);
         title.addView(CaseViews.icon(a, kindIcon(k), kc, 20));
         TextView nm = CaseViews.text(a, stem(in.name), 14, AppTheme.text(a), true);
+        nm.setText(Highlight.red(stem(in.name), in.query));
         nm.setSingleLine(true);
         nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         nm.setPadding(dp(a, 8), 0, 0, 0);
@@ -156,6 +158,7 @@ final class DocFileCard {
         att.addView(CaseViews.text(a, "Attached to: ", 11, AppTheme.sub(a), true));
         String matter = in.matter.isEmpty() ? "This case" : in.matter;
         TextView mt = CaseViews.text(a, matter, 12, AppTheme.text(a), false);
+        mt.setText(Highlight.red(matter, in.query));
         mt.setSingleLine(true);
         mt.setEllipsize(android.text.TextUtils.TruncateAt.END);
         att.addView(mt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -166,11 +169,6 @@ final class DocFileCard {
         }
         top.addView(att);
 
-        if (!in.matchNote.isEmpty()) {
-            TextView mn = CaseViews.text(a, "Matched: " + in.matchNote, 12, IconPalette.pick(a, 0xFFE65100, 0xFFFFB74D), true);
-            mn.setPadding(0, dp(a, 4), 0, dp(a, 2));
-            top.addView(mn);
-        }
         if (!in.tag.isEmpty()) {
             TextView tg = CaseViews.text(a, in.tag, 12, IconPalette.pick(a, 0xFFE65100, 0xFFFFB74D), true);
             tg.setPadding(0, dp(a, 4), 0, dp(a, 2));
@@ -248,6 +246,7 @@ final class DocFileCard {
             txt.setOrientation(LinearLayout.VERTICAL);
             txt.setPadding(dp(a, 8), 0, dp(a, 4), 0);
             TextView subName = CaseViews.text(a, sb.name, 12, AppTheme.text(a), true);
+            subName.setText(Highlight.red(sb.name, in.query));
             txt.addView(subName);      // full name, wraps to more lines: never cut off
             if (!sb.meta.isEmpty()) {
                 TextView subMeta = CaseViews.text(a, sb.meta, 10, AppTheme.sub(a), false);
@@ -321,6 +320,7 @@ final class DocFileCard {
         }
         if (!in.rangeLine.isEmpty()) {
             TextView rl = CaseViews.text(a, in.rangeLine, 11, AppTheme.sub(a), false);
+            rl.setText(Highlight.red(in.rangeLine, in.query));
             rl.setMaxLines(2);
             rl.setEllipsize(android.text.TextUtils.TruncateAt.END);
             rl.setPadding(0, dp(a, 2), 0, 0);
@@ -333,11 +333,15 @@ final class DocFileCard {
         details.setVisibility(View.GONE);
         details.setPadding(0, dp(a, 6), 0, 0);
         // category, size, type and date already show on the card: only what is not visible
-        if (in.subs.isEmpty() && !in.hideFileName) detail(a, details, "File name", in.fileName.isEmpty() ? in.name : in.fileName);
-        detail(a, details, "Stage", in.stage);
-        detail(a, details, "Card category", in.genCat);
-        detail(a, details, "Card sub-category", in.genSub);
+        if (in.subs.isEmpty() && !in.hideFileName) detail(a, details, "File name", in.fileName.isEmpty() ? in.name : in.fileName, in.query);
+        detail(a, details, "Stage", in.stage, in.query);
+        detail(a, details, "Card category", in.genCat, in.query);
+        detail(a, details, "Card sub-category", in.genSub, in.query);
         card.addView(details);
+        if (Highlight.has(in.stage, in.query) || Highlight.has(in.genCat, in.query) || Highlight.has(in.genSub, in.query)) {
+            details.setVisibility(View.VISIBLE);    // matched text lives in here: show it
+            chev.setRotation(180f);
+        }
 
         top.setOnClickListener(v -> {
             boolean open = details.getVisibility() != View.VISIBLE;
@@ -402,14 +406,16 @@ final class DocFileCard {
         return filled ? IconPalette.pick(a, 0xFFE65100, 0xFFFFB74D) : AppTheme.sub(a);
     }
 
-    private static void detail(Activity a, LinearLayout box, String label, String value) {
+    private static void detail(Activity a, LinearLayout box, String label, String value, String q) {
         if (value == null || value.isEmpty()) return;
         LinearLayout r = new LinearLayout(a);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setPadding(0, dp(a, 3), 0, dp(a, 3));
         TextView l = CaseViews.text(a, label, 12, AppTheme.sub(a), true);
         r.addView(l, new LinearLayout.LayoutParams(dp(a, 84), LinearLayout.LayoutParams.WRAP_CONTENT));
-        r.addView(CaseViews.text(a, value, 13, AppTheme.text(a), false), LegalUi.weight());
+        TextView vt = CaseViews.text(a, value, 13, AppTheme.text(a), false);
+        vt.setText(Highlight.red(value, q));
+        r.addView(vt, LegalUi.weight());
         box.addView(r);
     }
 
