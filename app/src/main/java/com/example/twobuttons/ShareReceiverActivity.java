@@ -374,7 +374,9 @@ public class ShareReceiverActivity extends Activity {
 
     /** Several files, "per file" confirmed: the same four choices; each file keeps its own details. */
     private void askMulti(final ArrayList<File> files, final boolean allPdf) {
-        PickerDialogs.optionSheet(this, "Shared files", files.size() + " files", java.util.Arrays.asList(FOUR), -1, which -> {
+        final java.util.List<String> opts = new ArrayList<>(java.util.Arrays.asList(FOUR));
+        opts.set(1, "Each file as a new card in existing saved General card category");
+        PickerDialogs.optionSheet(this, "Shared files", files.size() + " files", opts, -1, which -> {
             if (which == 0) {
                 openNew(files, null, MultiDocDetector.YES);
                 finish();

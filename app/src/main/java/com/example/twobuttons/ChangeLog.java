@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("10 Dec 2026", "Share several files: clearer option text",
+            "After confirming per-file for several shared files, the option \"New card in a saved category\" now reads \"Each file as a new card in existing saved General card category\"."),
         new Entry("10 Dec 2026", "Filter: Reset disabled when nothing selected",
             "In the Document Vault Filter box, Reset is greyed out and does nothing until at least one option is ticked."),
         new Entry("10 Dec 2026", "Order 5 Rule 20 on Applications",
