@@ -359,9 +359,9 @@ final class DocFileCard {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int info = AppTheme.info(a), green = AppTheme.topics(a);
-        if (act.open != null) row.addView(labelBtn(a, R.drawable.ic_eye, info, "Open", act.open), wlp(a, 0));
-        if (act.details != null) row.addView(labelBtn(a, R.drawable.ic_notes, gold, "Details", act.details), wlp(a, 8));
-        if (act.save != null) row.addView(labelBtn(a, R.drawable.ic_download, green, "Save", act.save), wlp(a, 8));
+        if (act.open != null) row.addView(iconBtn(a, R.drawable.ic_eye, info, "Open", act.open), ilp(a));
+        if (act.details != null) row.addView(iconBtn(a, R.drawable.ic_notes, gold, "Details", act.details), ilp(a));
+        if (act.save != null) row.addView(iconBtn(a, R.drawable.ic_download, green, "Save", act.save), ilp(a));
         if (act.path != null) row.addView(circleBtn(a, R.drawable.ic_info, info, "Show file path", act.path), ilp(a));
         if (act.notes != null) {
             View nb = iconBtn(a, R.drawable.ic_sticky_note, notesColor(a, in.notesFilled), "Notes", act.notes);
