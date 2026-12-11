@@ -656,6 +656,20 @@ public class MarkedFilesActivity extends BaseActivity {
         int n = g.members.size();
         tx.addView(CaseViews.text(c, n + (n == 1 ? " document" : " documents"), 12, AppTheme.sub(c), false));
         card.addView(tx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        DiaryStore.HCase hc = null;                 // edit icon: only where the matter is a saved case
+        for (DiaryStore.HCase x : new DiaryStore(c).cases()) if (x.title().equals(g.matter)) { hc = x; break; }
+        if (hc != null && !pickMode) {
+            final String caseId = hc.id;
+            ImageView edit = CaseViews.icon(c, R.drawable.ic_edit, AppTheme.accent(c), 22);
+            edit.setPadding(CaseViews.dp(c, 5), CaseViews.dp(c, 5), CaseViews.dp(c, 5), CaseViews.dp(c, 5));
+            edit.setContentDescription("Edit case");
+            edit.setOnClickListener(v -> {
+                Intent ei = new Intent(c, NewCaseActivity.class);
+                ei.putExtra(NewCaseActivity.EXTRA_EDIT_CASE, caseId);
+                startActivity(ei);
+            });
+            card.addView(edit, new LinearLayout.LayoutParams(CaseViews.dp(c, 36), CaseViews.dp(c, 36)));
+        }
         ImageView arrow = CaseViews.icon(c, R.drawable.ic_expand_more, AppTheme.accent(c), 28);
         arrow.setRotation(g.open ? 180f : 0f);
         arrow.setContentDescription((g.open ? "Collapse " : "Expand ") + g.matter);

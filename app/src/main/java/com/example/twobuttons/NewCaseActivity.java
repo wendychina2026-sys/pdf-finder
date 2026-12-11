@@ -4227,6 +4227,25 @@ public class NewCaseActivity extends BaseActivity {
         for (LegalStore.Reminder r : ls.reminders()) {
             if (from.equals(r.caseName)) { r.caseName = to; ls.saveReminder(r); }
         }
+        // Document Vault links each file to its matter by title (plain text or a JSON list)
+        android.content.SharedPreferences mp = getSharedPreferences("pdf_matters", MODE_PRIVATE);
+        android.content.SharedPreferences.Editor me = mp.edit();
+        for (java.util.Map.Entry<String, ?> en : mp.getAll().entrySet()) {
+            if (!(en.getValue() instanceof String)) continue;
+            String v = (String) en.getValue();
+            if (v.equals(from)) { me.putString(en.getKey(), to); continue; }
+            if (v.startsWith("[") && v.contains(from)) {
+                try {
+                    org.json.JSONArray a = new org.json.JSONArray(v);
+                    boolean ch = false;
+                    for (int i = 0; i < a.length(); i++) {
+                        if (from.equals(a.optString(i))) { a.put(i, to); ch = true; }
+                    }
+                    if (ch) me.putString(en.getKey(), a.toString());
+                } catch (org.json.JSONException ignore) { }
+            }
+        }
+        me.apply();
     }
 
     // ---------- edit mode: load every saved value into its field ----------
