@@ -59,6 +59,8 @@ public class NewCaseActivity extends BaseActivity {
     /** True once a document was saved to the General Document Vault: case fields are then optional. */
     private boolean vaultSaved = false;
     private TextView createBtn;
+    private View rootView;
+    private String baseSig = "";
     /** Everything on this page is drawn a little smaller than the shared default sizes. */
     private static final float TEXT_SCALE = 0.9f;
     private static final String[] COURT_KINDS = {"District Court", "High Court", "Supreme Court",
@@ -306,7 +308,13 @@ public class NewCaseActivity extends BaseActivity {
         setContentView(root);
         styleToggle();
         renderClient();
-        if (editing != null) prefill();
+        rootView = root;
+        if (editing != null) {
+            prefill();
+            baseSig = formSig();
+            watchChanges(root);
+            updateSaveLabel();
+        }
         refresh();
         shrink(root);
         scaled = true;
@@ -455,6 +463,54 @@ public class NewCaseActivity extends BaseActivity {
         if (!LegalUi.str(caseNoEdit).isEmpty()) done++;
         if (!clientRole.isEmpty()) done++;
         return done;
+    }
+
+    private String formSig() {
+        StringBuilder sb = new StringBuilder();
+        sigWalk(rootView, sb);
+        sb.append('|').append(courtKind).append('|').append(courtName).append('|').append(caseType)
+                .append('|').append(clientId).append('|').append(referredBy).append('|').append(judgeName)
+                .append('|').append(curStatus).append('|').append(nextStatus).append('|').append(clientRole)
+                .append('|').append(subTypeVal);
+        if (priority != null) sb.append('|').append(priority.getSelectedItemPosition());
+        return sb.toString();
+    }
+
+    private void sigWalk(View v, StringBuilder sb) {
+        if (v instanceof EditText) sb.append(((EditText) v).getText()).append('\u0001');
+        else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) sigWalk(g.getChildAt(i), sb);
+        }
+    }
+
+    private void watchChanges(View v) {
+        if (v instanceof EditText) {
+            ((EditText) v).addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+                @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
+                @Override public void afterTextChanged(Editable ed) { updateSaveLabel(); }
+            });
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) watchChanges(g.getChildAt(i));
+        }
+    }
+
+    /** Edit mode: "Save Changes" while nothing is changed, "Update Changes" once any detail differs. */
+    private void updateSaveLabel() {
+        if (editing == null || createBtn == null || rootView == null || vaultSaved) return;
+        createBtn.setText(formSig().equals(baseSig) ? "Save Changes" : "Update Changes");
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (editing != null && rootView != null) rootView.post(this::updateSaveLabel);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) updateSaveLabel();
     }
 
     private void refresh() {
@@ -868,19 +924,26 @@ public class NewCaseActivity extends BaseActivity {
         kindText = dropdown(f, CHOOSE_COURT, v -> openCourtKinds());
         setChosen(kindText, courtKind, CHOOSE_COURT);
 
-        f.addView(lbl("Court name / type *"));
-        courtNameText = dropdown(f, "Select Court Type", v ->
-                PickerDialogs.courtTypes(this, this::courtTypes, courtName, this::addCourtDialog,
-                        this::isCustomCourt, this::deleteCourtType, s -> {
-                            courtName = s;
-                            setChosen(courtNameText, s, "Select Court Type");
-                            refresh();
-                        }));
         f.addView(lbl("Current Stage"));
         curStatusText = dropdown(f, "Select Current Stage", v -> openStages(true));
         titleEdit = LegalUi.input(this, f, "Case Title*", "", TEXT);
         ((RoundEdit) titleEdit).setRequired(true);
-        FieldStyle.hint(titleEdit, "Enter Case Title");
+        FieldStyle.hint(titleEdit, "First party vs Second party");
+        titleEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        titleEdit.setOnEditorActionListener((tv, actionId, ev) -> {    // Enter after the first party -> " vs " and on to the second
+            String t = titleEdit.getText().toString();
+            if (!t.trim().isEmpty() && !VS.matcher(t.trim()).matches()) {
+                titleEdit.setText(t + (t.endsWith(" ") ? "vs " : " vs "));
+                titleEdit.setSelection(titleEdit.getText().length());
+                return true;
+            }
+            return false;
+        });
+        titleEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable ed) { autofillParties(ed.toString()); }
+        });
 
         f.addView(lbl("Case type*"));
         caseTypeText = dropdown(f, "Select Particular", v ->
@@ -889,6 +952,21 @@ public class NewCaseActivity extends BaseActivity {
                     setChosen(caseTypeText, s, "Select Particular");
                     refresh();
                 }));
+        f.addView(lbl("Sub-case type"));
+        subTypeText = dropdown(f, "Select Sub-case type", v ->
+                PickerDialogs.searchSheet(this, "Sub-case type", null, Arrays.asList(SubCaseTypes.ALL),
+                        subTypeVal, null, null, null, s -> {
+                            subTypeVal = s;
+                            setChosen(subTypeText, s, "Select Sub-case type");
+                        }, null));
+        f.addView(lbl("Court name / type *"));
+        courtNameText = dropdown(f, "Select Court Type", v ->
+                PickerDialogs.courtTypes(this, this::courtTypes, courtName, this::addCourtDialog,
+                        this::isCustomCourt, this::deleteCourtType, s -> {
+                            courtName = s;
+                            setChosen(courtNameText, s, "Select Court Type");
+                            refresh();
+                        }));
         nextHearingEdit = LegalUi.dmyInput(this, f, "Next hearing date", "");
         FieldStyle.hint(nextHearingEdit, "Select Date");
         nextHearingEdit.setOnClickListener(v ->
@@ -1001,13 +1079,6 @@ public class NewCaseActivity extends BaseActivity {
         filingEdit = fl[0];
         filingDateEdit = fl[1];
         cnrId = LegalUi.input(this, f1, "CNR number", "", CAPS);
-        f1.addView(lbl("Sub-case type"));
-        subTypeText = dropdown(f1, "Select Sub-case type", v ->
-                PickerDialogs.searchSheet(this, "Sub-case type", null, Arrays.asList(SubCaseTypes.ALL),
-                        subTypeVal, null, null, null, s -> {
-                            subTypeVal = s;
-                            setChosen(subTypeText, s, "Select Sub-case type");
-                        }, null));
         EditText[] cn = numberDate(f1, "Registration/Case Number*", "Registration/Case Date*", "Select Registration/Case Date", true);
         caseNoEdit = cn[0];
         regEdit = cn[1];
@@ -1017,7 +1088,7 @@ public class NewCaseActivity extends BaseActivity {
         FieldStyle.hint(caseNoEdit, "Registration/Case Number");
         caseNoEdit.addTextChangedListener(watcher);
         idSection = section(R.drawable.ic_tag, "Case identifiers",
-                "e-Filing, Filing\\Diary, CNR, sub-case type, registration/case no. and date", f1);
+                "e-Filing, Filing\\Diary, CNR, registration/case no. and date", f1);
         extra.addView(idSection);
 
         // parties
@@ -3820,6 +3891,22 @@ public class NewCaseActivity extends BaseActivity {
         }
         return sb.toString().contentEquals(src.subSequence(st, en)) ? null : sb.toString();
     };
+
+    private static final java.util.regex.Pattern VS =
+            java.util.regex.Pattern.compile("(?i)^(.*?)\\s+vs\\.?(?:\\s+(.*))?$");
+    private String lastAutoPet = "", lastAutoRes = "";
+
+    /** Case Title "A vs B": first party and second party boxes follow it (until the user types there). */
+    private void autofillParties(String title) {
+        if (petRows.isEmpty() || resRows.isEmpty()) return;
+        String t = title.trim(), a = t, b = "";
+        java.util.regex.Matcher m = VS.matcher(t);
+        if (m.matches()) { a = m.group(1).trim(); b = m.group(2) == null ? "" : m.group(2).trim(); }
+        EditText p0 = petRows.get(0), r0 = resRows.get(0);
+        String pc = LegalUi.str(p0), rc = LegalUi.str(r0);
+        if (pc.isEmpty() || pc.equals(lastAutoPet)) { p0.setText(a); lastAutoPet = a; }
+        if (rc.isEmpty() || rc.equals(lastAutoRes)) { r0.setText(b); lastAutoRes = b; }
+    }
 
     /** Digits only (no letters, no special characters): Filing and Registration/Case numbers. */
     private static final InputFilter DIGITS = (src, st, en, dst, ds, de) -> {
