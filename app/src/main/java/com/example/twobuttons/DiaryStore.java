@@ -54,7 +54,7 @@ final class DiaryStore {
         String name = "", court = "", room = "";
     }
 
-    static final String[] CASE_TYPES = {"Civil", "Criminal", "Family", "Revenue"};
+    static final String[] CASE_TYPES = {"Civil", "Criminal", "Family", "Revenue", "Commercial"};
     private static final SimpleDateFormat DMY = new SimpleDateFormat("dd/MM/yyyy", Locale.US);
 
     private final SharedPreferences p;

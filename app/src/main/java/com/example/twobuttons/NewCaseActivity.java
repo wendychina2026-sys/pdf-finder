@@ -94,7 +94,8 @@ public class NewCaseActivity extends BaseActivity {
     private TextView kindText, courtNameText, caseTypeText, cnrTitle, progressText, remainText;
     private LinearLayout cnrCard, clientBox, actsBox, segAuto, segManual;
     private View progFill, progRest;
-    private EditText cnrLookup, titleEdit, caseNoEdit, regEdit;
+    private EditText cnrLookup, titleEdit, titleEdit2, caseNoEdit, regEdit;
+    private boolean titleSplitting = false;
     private EditText filingDateEdit, cnrId, filingEdit, feeEdit, feeNotesEdit, eFilingNoEdit, eFilingDateEdit;
     private final List<EditText> petRows = new ArrayList<>();   // several petitioners
     private final List<EditText> resRows = new ArrayList<>();   // several respondents
@@ -456,7 +457,7 @@ public class NewCaseActivity extends BaseActivity {
 
     private int doneCount() {
         int done = 0;
-        if (!LegalUi.str(titleEdit).isEmpty()) done++;
+        if (!titleText().isEmpty()) done++;
         if (!LegalUi.str(regEdit).isEmpty()) done++;
         if (!courtName.isEmpty()) done++;
         if (!caseType.isEmpty()) done++;
@@ -926,38 +927,64 @@ public class NewCaseActivity extends BaseActivity {
 
         f.addView(lbl("Current Stage"));
         curStatusText = dropdown(f, "Select Current Stage", v -> openStages(true));
-        titleEdit = LegalUi.input(this, f, "Case Title*", "", TEXT);
+        LegalUi.label(this, f, "Case Title*");
+        LinearLayout tbox = new LinearLayout(this);      // one box: [first party] vs [second party]
+        tbox.setOrientation(LinearLayout.HORIZONTAL);
+        tbox.setGravity(Gravity.CENTER_VERTICAL);
+        tbox.setPadding(dp(4), 0, dp(4), 0);
+        tbox.setBackground(FieldStyle.border(this, false, false));
+        titleEdit = titlePart("First party");
         ((RoundEdit) titleEdit).setRequired(true);
-        FieldStyle.hint(titleEdit, "First party vs Second party");
-        titleEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-        titleEdit.setOnEditorActionListener((tv, actionId, ev) -> {    // Enter after the first party -> " vs " and on to the second
-            String cur = titleEdit.getText().toString();
-            if (!cur.trim().isEmpty() && !VS.matcher(cur.trim()).matches()) {
-                titleEdit.setText(cur + (cur.endsWith(" ") ? "vs " : " vs "));
-                titleEdit.setSelection(titleEdit.getText().length());
-                return true;
-            }
-            return false;
+        titleEdit2 = titlePart("Second party");
+        TextView vsLabel = CaseViews.text(this, "vs", 15, AppTheme.sub(this), true);
+        vsLabel.setTag("keep");
+        vsLabel.setPadding(dp(2), 0, dp(2), 0);
+        tbox.addView(titleEdit, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tbox.addView(vsLabel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        tbox.addView(titleEdit2, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        f.addView(tbox, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        titleEdit.setOnEditorActionListener((tv, actionId, ev) -> {    // Enter after the first party -> second party
+            titleEdit2.requestFocus();
+            return true;
         });
-        titleEdit.addTextChangedListener(new TextWatcher() {
+        titleEdit.addTextChangedListener(new TextWatcher() {            // "A vs B" typed / pasted in the first box
             @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable ed) { autofillParties(ed.toString()); }
+            @Override public void afterTextChanged(Editable ed) {
+                if (titleSplitting) return;
+                java.util.regex.Matcher m = VS.matcher(ed.toString().trim());
+                if (m.matches()) {
+                    setTitleText(ed.toString().trim());
+                    titleEdit2.requestFocus();
+                    titleEdit2.setSelection(titleEdit2.getText().length());
+                }
+            }
         });
+        TextWatcher auto = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable ed) { if (!titleSplitting) autofillParties(titleText()); }
+        };
+        titleEdit.addTextChangedListener(auto);
+        titleEdit2.addTextChangedListener(auto);
 
         f.addView(lbl("Case type*"));
         caseTypeText = dropdown(f, "Select Particular", v ->
                 choose("Case type", Arrays.asList(DiaryStore.CASE_TYPES), s -> {
                     caseType = s;
                     setChosen(caseTypeText, s, "Select Particular");
+                    updateFirLock();
                     refresh();
                 }));
-        f.addView(lbl("Sub-case type"));
-        subTypeText = dropdown(f, "Select Sub-case type", v ->
-                PickerDialogs.searchSheet(this, "Sub-case type", null, Arrays.asList(SubCaseTypes.ALL),
+        f.addView(lbl("Suit type"));
+        subTypeText = dropdown(f, "Select Suit type", v ->
+                PickerDialogs.searchSheet(this, "Suit type", null, Arrays.asList(SubCaseTypes.ALL),
                         subTypeVal, null, null, null, s -> {
                             subTypeVal = s;
-                            setChosen(subTypeText, s, "Select Sub-case type");
+                            setChosen(subTypeText, s, "Select Suit type");
+                            updateFirLock();
                         }, null));
         f.addView(lbl("Court name / type *"));
         courtNameText = dropdown(f, "Select Court Type", v ->
@@ -976,6 +1003,7 @@ public class NewCaseActivity extends BaseActivity {
         c.addView(f, lpTop(4));
 
         titleEdit.addTextChangedListener(watcher);
+        titleEdit2.addTextChangedListener(watcher);
         return c;
     }
 
@@ -1153,8 +1181,26 @@ public class NewCaseActivity extends BaseActivity {
         firDateEdit = LegalUi.dmyInput(this, f5, "FIR date", "");
         FieldStyle.hint(firDateEdit, "Select Date");
         firDateEdit.setOnClickListener(v -> PickerDialogs.calendar(this, "Select FIR Date", firDateEdit));
-        extra.addView(section(R.drawable.ic_notes, "FIR Details",
-                "Police station, FIR number, year, sections and date", f5));
+        firSection = section(R.drawable.ic_notes, "FIR Details",
+                "Police station, FIR number, year, sections and date", f5, () -> {
+                    if (firLocked()) {
+                        Toast.makeText(this, "FIR Details locked - tap the lock to unlock", Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
+                    return true;
+                });
+        firLock = CaseViews.icon(this, R.drawable.ic_lock, RoundEdit.RED, 22);
+        firLock.setPadding(dp(4), dp(4), dp(4), dp(4));
+        firLock.setContentDescription("Unlock FIR Details");
+        firLock.setOnClickListener(v -> {
+            firUnlocked = true;
+            updateFirLock();
+            Toast.makeText(this, "FIR Details unlocked", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout firHead = (LinearLayout) firSection.getChildAt(1);
+        firHead.addView(firLock, firHead.getChildCount() - 1, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        extra.addView(firSection);
+        updateFirLock();
 
         // acts and sections
         LinearLayout f6 = subForm();
@@ -3892,6 +3938,38 @@ public class NewCaseActivity extends BaseActivity {
         return sb.toString().contentEquals(src.subSequence(st, en)) ? null : sb.toString();
     };
 
+    /** One half of the Case Title box (sits inside the shared frame, which draws the border). */
+    private EditText titlePart(String hint) {
+        EditText e = new RoundEdit(this);
+        e.setInputType(TEXT);
+        e.setSingleLine(true);
+        e.setBackground(null);                           // frame mode: the parent box gets the border
+        e.setPadding(dp(10), dp(12), dp(6), dp(12));
+        FieldStyle.hint(e, hint);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        return e;
+    }
+
+    /** "First vs Second" (just "First" while the second box is empty). */
+    private String titleText() {
+        String a = LegalUi.str(titleEdit), b = LegalUi.str(titleEdit2);
+        return b.isEmpty() ? a : a + " vs " + b;
+    }
+
+    private void setTitleText(String t) {
+        titleSplitting = true;
+        java.util.regex.Matcher m = VS.matcher(t == null ? "" : t.trim());
+        if (m.matches()) {
+            titleEdit.setText(m.group(1).trim());
+            titleEdit2.setText(m.group(2) == null ? "" : m.group(2).trim());
+        } else {
+            titleEdit.setText(t == null ? "" : t.trim());
+            titleEdit2.setText("");
+        }
+        titleSplitting = false;
+        autofillParties(titleText());
+    }
+
     private static final java.util.regex.Pattern VS =
             java.util.regex.Pattern.compile("(?i)^(.*?)\\s+vs\\.?(?:\\s+(.*))?$");
     private String lastAutoPet = "", lastAutoRes = "";
@@ -3988,7 +4066,39 @@ public class NewCaseActivity extends BaseActivity {
         return f;
     }
 
+    private LinearLayout firSection;
+    private ImageView firLock;
+    private boolean firUnlocked = false;
+
+    /** Commercial matters rarely carry an FIR: the FIR Details card stays locked until the lock is tapped. */
+    private boolean isCommercial() {
+        String sub = subTypeVal == null ? "" : subTypeVal.toLowerCase(Locale.ROOT);
+        return "commercial".equalsIgnoreCase(caseType) || sub.contains("commercial")
+                || sub.contains("(comm") || sub.contains("comm.") || sub.contains(".comm");
+    }
+
+    private boolean firLocked() { return isCommercial() && !firUnlocked; }
+
+    private void updateFirLock() {
+        if (firLock == null || firSection == null) return;
+        boolean lk = firLocked();
+        firLock.setVisibility(lk ? View.VISIBLE : View.GONE);
+        if (lk) {                                        // collapse an open card when it becomes locked
+            View content = firSection.getChildAt(2);
+            LinearLayout head = (LinearLayout) firSection.getChildAt(1);
+            if (content.getVisibility() == View.VISIBLE) {
+                content.setVisibility(View.GONE);
+                head.getChildAt(head.getChildCount() - 1).setRotation(0f);
+            }
+        }
+    }
+
     private LinearLayout section(int icon, String title, String sub, View content) {
+        return section(icon, title, sub, content, null);
+    }
+
+    private LinearLayout section(int icon, String title, String sub, View content,
+                                 java.util.function.BooleanSupplier gate) {
         LinearLayout s = new LinearLayout(this);
         s.setOrientation(LinearLayout.VERTICAL);
 
@@ -4012,6 +4122,7 @@ public class NewCaseActivity extends BaseActivity {
         content.setVisibility(View.GONE);
         s.addView(content);
         head.setOnClickListener(v -> {
+            if (gate != null && !gate.getAsBoolean()) return;
             boolean open = content.getVisibility() != View.VISIBLE;
             content.setVisibility(open ? View.VISIBLE : View.GONE);
             chev.setRotation(open ? 180f : 0f);
@@ -4210,7 +4321,7 @@ public class NewCaseActivity extends BaseActivity {
             clientSideInvalid(false);
             return m;
         }
-        boolean noTitle = LegalUi.str(titleEdit).isEmpty();
+        boolean noTitle = titleText().isEmpty();
         boolean noReg = LegalUi.str(regEdit).isEmpty();
         boolean noNo = LegalUi.str(caseNoEdit).isEmpty();
         ((RoundEdit) titleEdit).setInvalid(noTitle);
@@ -4234,7 +4345,7 @@ public class NewCaseActivity extends BaseActivity {
         line(sb, "Court", courtKind);
         line(sb, "Client", cl == null ? "" : cl.name);
         line(sb, "Referred by", referredBy);
-        line(sb, "Case title", LegalUi.str(titleEdit));
+        line(sb, "Case title", titleText());
         line(sb, "Court name / type", courtName);
         line(sb, "Case type", caseType);
         line(sb, "Registration/Case no.", LegalUi.str(caseNoEdit));
@@ -4294,7 +4405,7 @@ public class NewCaseActivity extends BaseActivity {
         final boolean isEdit = editing != null;
         final String oldTitle = isEdit ? editing.title() : "";
         DiaryStore.HCase c = isEdit ? editing : new DiaryStore.HCase();   // edit keeps id, hearings, fees paid
-        c.caseTitle = LegalUi.str(titleEdit).isEmpty() ? "Untitled case" : LegalUi.str(titleEdit);
+        c.caseTitle = titleText().isEmpty() ? "Untitled case" : titleText();
         c.regDate = LegalUi.str(regEdit);
         c.courtKind = courtKind;
         c.court = courtName;
@@ -4427,9 +4538,9 @@ public class NewCaseActivity extends BaseActivity {
         setChosen(curStatusText, curStatus, "Select Current Stage");
         setChosen(nextStatusText, nextStatus, "Select Status");
         setChosen(judgeText, judgeName, "Select Judge");
-        setChosen(subTypeText, subTypeVal, "Select Sub-case type");
+        setChosen(subTypeText, subTypeVal, "Select Suit type");
         if (cnrTitle != null) cnrTitle.setText(cnrHeading());
-        setText(titleEdit, h.caseTitle);
+        setTitleText(h.caseTitle);
         setText(regEdit, h.regDate);
         setText(caseNoEdit, h.number);
         setText(cnrId, h.cnr);
@@ -4452,6 +4563,10 @@ public class NewCaseActivity extends BaseActivity {
         if (!h.first.equals(h.caseTitle)) fillNames(petRows, h.first, "Enter Petitioner / First Party", false);
         fillNames(resRows, h.second, "Enter Respondent / Opposite Party", false);
         fillNames(advRows, h.opposingAdvocate, "", true);
+        if (!h.firStation.isEmpty() || !h.firNo.isEmpty() || !h.firSections.isEmpty() || !h.firDate.isEmpty()) {
+            firUnlocked = true;
+        }
+        updateFirLock();
         if (!h.firSections.isEmpty()) {
             String[] sec = h.firSections.split(",\\s*");
             for (int i = 0; i < sec.length; i++) {
