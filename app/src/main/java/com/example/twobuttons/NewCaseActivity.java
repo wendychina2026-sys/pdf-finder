@@ -2197,7 +2197,7 @@ public class NewCaseActivity extends BaseActivity {
             // no page marked yet: mark by the choice made (all pages / listed pages / later)
             MarkStore ms = new MarkStore(this);
             String mp2 = moved.getAbsolutePath();
-            if (general && ms.all(mp2).isEmpty() && cat != null && !cat.isEmpty() && !cat.equals(MULTIPLE)) {
+            if (ms.all(mp2).isEmpty() && cat != null && !cat.isEmpty() && !cat.equals(MULTIPLE)) {
                 if (wholeMode == 2) {
                     getSharedPreferences("vault_repaired", MODE_PRIVATE).edit().putBoolean(mp2, true).apply();
                 } else {
@@ -2234,6 +2234,12 @@ public class NewCaseActivity extends BaseActivity {
         pickedUris.set(idx, group.get(0));
         pickedMore.set(idx, new ArrayList<>(group.subList(1, group.size())));
         m[1] = matter;
+        // the Vault lists a file under its matter via this preference: without it the file would show as General
+        for (Uri gu : group) {
+            String fp = markerFiles.get(gu.toString());
+            if (fp != null) getSharedPreferences("pdf_matters", MODE_PRIVATE).edit()
+                    .putString(fp, general ? MatterPicker.VAULT : matter).apply();
+        }
         m[3] = FileSetDialog.totalSize(this, group);
         m[5] = FileSetDialog.label(this, group);
         LegalStore ls = new LegalStore(this);
