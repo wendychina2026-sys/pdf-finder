@@ -991,9 +991,12 @@ public class NewCaseActivity extends BaseActivity {
         // case identifiers
         LinearLayout f1 = subForm();
         idForm = f1;
-        EditText[] ef = numberDate(f1, "e-Filing Number", "e-Filing Date", "Select e-Filing Date", false);
-        eFilingNoEdit = ef[0];
-        eFilingDateEdit = ef[1];
+        eFilingNoEdit = LegalUi.text(this, f1, "e-Filing Number", "");     // long: full width
+        alnumCaps(eFilingNoEdit);
+        eFilingDateEdit = LegalUi.dmyInput(this, f1, "e-Filing Date", "");
+        FieldStyle.hint(eFilingDateEdit, "Select Date");
+        eFilingDateEdit.setOnClickListener(v ->
+                PickerDialogs.calendar(this, "Select e-Filing Date", eFilingDateEdit));
         EditText[] fl = numberDate(f1, "Filing\\Diary number", "Filing Date", "Select Filing Date", true);
         filingEdit = fl[0];
         filingDateEdit = fl[1];
@@ -3808,7 +3811,24 @@ public class NewCaseActivity extends BaseActivity {
         return new EditText[]{num, year};
     }
 
-    /** Number box, "/" and a date box (dd/MM/yyyy picker, like the old Registration Date) side by side. */
+    /** Letters and digits only, always capital: e-Filing, Filing and Registration numbers. */
+    private static final InputFilter ALNUM_CAPS = (src, st, en, dst, ds, de) -> {
+        StringBuilder sb = new StringBuilder();
+        for (int i = st; i < en; i++) {
+            char ch = src.charAt(i);
+            if (ch < 128 && Character.isLetterOrDigit(ch)) sb.append(Character.toUpperCase(ch));
+        }
+        return sb.toString().contentEquals(src.subSequence(st, en)) ? null : sb.toString();
+    };
+
+    private void alnumCaps(EditText e) {
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setFilters(new InputFilter[]{ALNUM_CAPS});
+    }
+
+    /** Number box with "/" + year (from the date) drawn inside it, and a date box (dd/MM/yyyy picker) beside it. */
     private EditText[] numberDate(LinearLayout parent, String numLabel, String dateLabel, String pickTitle, boolean slash) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -3820,21 +3840,39 @@ public class NewCaseActivity extends BaseActivity {
         EditText date = LegalUi.dmyInput(this, right, dateLabel, "");
         FieldStyle.hint(date, "Select Date");
         date.setOnClickListener(v -> PickerDialogs.calendar(this, pickTitle, date));
+        alnumCaps(num);
+        if (slash) slashInside(left, num, date);
         row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        if (slash) {
-            TextView sl = CaseViews.text(this, "/", 20, AppTheme.text(this), true);
-            sl.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(22), dp(52));
-            slp.gravity = Gravity.BOTTOM;
-            slp.bottomMargin = dp(10);
-            row.addView(sl, slp);
-        }
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(slash ? 150 : 160), LinearLayout.LayoutParams.WRAP_CONTENT);
-        rlp.leftMargin = slash ? 0 : dp(10);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(150), LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.leftMargin = dp(10);
         row.addView(right, rlp);
         parent.addView(row, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return new EditText[]{num, date};
+    }
+
+    /** "/2026" sits inside the number's own box (not typed, follows the date's year). */
+    private void slashInside(LinearLayout col, EditText num, EditText date) {
+        int idx = col.indexOfChild(num);
+        ViewGroup.LayoutParams lp = num.getLayoutParams();
+        col.removeView(num);
+        android.widget.FrameLayout fl = new android.widget.FrameLayout(this);
+        fl.addView(num, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final TextView suf = CaseViews.text(this, "/", 15, AppTheme.sub(this), true);
+        suf.setTag("keep");
+        android.widget.FrameLayout.LayoutParams sp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END | Gravity.CENTER_VERTICAL);
+        sp.rightMargin = dp(12);
+        fl.addView(suf, sp);
+        num.setPadding(num.getPaddingLeft(), num.getPaddingTop(), dp(64), num.getPaddingBottom());
+        col.addView(fl, idx, lp);
+        date.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable ed) { suf.setText("/" + yearOf(ed.toString())); }
+        });
     }
 
     private static String yearOf(String dmy) {
