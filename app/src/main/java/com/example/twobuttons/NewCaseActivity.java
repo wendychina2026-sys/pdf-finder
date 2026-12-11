@@ -931,9 +931,9 @@ public class NewCaseActivity extends BaseActivity {
         FieldStyle.hint(titleEdit, "First party vs Second party");
         titleEdit.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
         titleEdit.setOnEditorActionListener((tv, actionId, ev) -> {    // Enter after the first party -> " vs " and on to the second
-            String t = titleEdit.getText().toString();
-            if (!t.trim().isEmpty() && !VS.matcher(t.trim()).matches()) {
-                titleEdit.setText(t + (t.endsWith(" ") ? "vs " : " vs "));
+            String cur = titleEdit.getText().toString();
+            if (!cur.trim().isEmpty() && !VS.matcher(cur.trim()).matches()) {
+                titleEdit.setText(cur + (cur.endsWith(" ") ? "vs " : " vs "));
                 titleEdit.setSelection(titleEdit.getText().length());
                 return true;
             }
