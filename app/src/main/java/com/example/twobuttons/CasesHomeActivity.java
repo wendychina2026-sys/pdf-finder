@@ -378,8 +378,8 @@ public class CasesHomeActivity extends BaseActivity {
                 "Case and hearings are removed.", () -> { store.deleteCase(c.id); render(); })));
         act.addView(actIcon(R.drawable.ic_calendar, 0xFF3F5A73, v -> reschedule(c)));
         act.addView(actIcon(R.drawable.ic_edit, 0xFF3F5A73, v -> {
-            Intent i = new Intent(this, AddCaseActivity.class);
-            i.putExtra("id", c.id);
+            Intent i = new Intent(this, NewCaseActivity.class);
+            i.putExtra(NewCaseActivity.EXTRA_EDIT_CASE, c.id);
             startActivity(i);
         }));
         card.addView(act, CaseViews.lp(this, 12, 0));

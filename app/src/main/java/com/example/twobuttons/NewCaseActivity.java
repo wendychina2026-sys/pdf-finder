@@ -134,6 +134,9 @@ public class NewCaseActivity extends BaseActivity {
     };
 
     /** Intent extra: path of a PDF from the Category marker; opens the upload popup with it loaded. */
+    /** Id of a saved case: the page opens in edit mode with every saved value loaded. */
+    static final String EXTRA_EDIT_CASE = "edit_case_id";
+    private DiaryStore.HCase editing;
     static final String EXTRA_UPLOAD_PDF = "upload_pdf";
     /** Share sheet "saved category": the General card category (e.g. MCD) the new card(s) go under. */
     static final String EXTRA_UPLOAD_GENCAT = "upload_gencat";
@@ -265,6 +268,19 @@ public class NewCaseActivity extends BaseActivity {
         store = new DiaryStore(this);
         legal = new LegalStore(this);
         stages = new StageStore(this);
+        editing = store.caseById(getIntent().getStringExtra(EXTRA_EDIT_CASE));
+        if (editing != null) {                  // edit mode: state the builders read comes from the saved case
+            courtKind = editing.courtKind;
+            courtName = editing.court;
+            caseType = editing.type;
+            clientId = editing.clientId;
+            referredBy = editing.referredBy;
+            judgeName = editing.judge;
+            curStatus = editing.proceeding;
+            nextStatus = editing.nextStatus;
+            clientRole = editing.clientRole;
+            subTypeVal = editing.subType;
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -290,6 +306,7 @@ public class NewCaseActivity extends BaseActivity {
         setContentView(root);
         styleToggle();
         renderClient();
+        if (editing != null) prefill();
         refresh();
         shrink(root);
         scaled = true;
@@ -393,7 +410,7 @@ public class NewCaseActivity extends BaseActivity {
         back.setContentDescription("Back");
         back.setOnClickListener(v -> confirmLeave());
         top.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        TextView t = CaseViews.text(this, "New Case", 19, AppTheme.text(this), true);
+        TextView t = CaseViews.text(this, editing != null ? "Edit Case" : "New Case", 19, AppTheme.text(this), true);
         t.setPadding(dp(8), 0, 0, 0);
         top.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -4011,7 +4028,7 @@ public class NewCaseActivity extends BaseActivity {
         remainText.setGravity(Gravity.CENTER);
         b.addView(remainText);
 
-        TextView create = CaseViews.text(this, "+  Create Case", 15, DARK, true);
+        TextView create = CaseViews.text(this, editing != null ? "Save Changes" : "+  Create Case", 15, DARK, true);
         create.setGravity(Gravity.CENTER);
         create.setPadding(dp(16), dp(13), dp(16), dp(13));
         create.setBackground(CaseViews.box(this, YELLOW, 30, 0, 0));
@@ -4133,7 +4150,9 @@ public class NewCaseActivity extends BaseActivity {
         }
         LegalStore.Client cl = clientId.isEmpty() ? null : legal.client(clientId);
 
-        DiaryStore.HCase c = new DiaryStore.HCase();
+        final boolean isEdit = editing != null;
+        final String oldTitle = isEdit ? editing.title() : "";
+        DiaryStore.HCase c = isEdit ? editing : new DiaryStore.HCase();   // edit keeps id, hearings, fees paid
         c.caseTitle = LegalUi.str(titleEdit).isEmpty() ? "Untitled case" : LegalUi.str(titleEdit);
         c.regDate = LegalUi.str(regEdit);
         c.courtKind = courtKind;
@@ -4180,6 +4199,7 @@ public class NewCaseActivity extends BaseActivity {
         c.acts = actsText();
 
         store.saveCase(c);
+        if (isEdit && !oldTitle.equals(c.title())) renameMatter(oldTitle, c.title());
         for (int pi = 0; pi < pickedUris.size(); pi++) {        // files that waited for this case: move and attach now
             if (THIS_NEW.equals(pickedMeta.get(pi)[1])) commitPicked(pi, c.title(), false);
         }
@@ -4193,7 +4213,105 @@ public class NewCaseActivity extends BaseActivity {
                 }
             }
         }
-        Toast.makeText(this, "Case created", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, isEdit ? "Case updated" : "Case created", Toast.LENGTH_SHORT).show();
         finish();
+    }
+
+    /** Documents and reminders are linked to a case by its title: follow a rename. */
+    private void renameMatter(String from, String to) {
+        if (from.isEmpty() || to.isEmpty()) return;
+        LegalStore ls = new LegalStore(this);
+        for (LegalStore.Doc d : ls.docs()) {
+            if (from.equals(d.caseName)) { d.caseName = to; ls.saveDoc(d); }
+        }
+        for (LegalStore.Reminder r : ls.reminders()) {
+            if (from.equals(r.caseName)) { r.caseName = to; ls.saveReminder(r); }
+        }
+    }
+
+    // ---------- edit mode: load every saved value into its field ----------
+
+    private static void setText(EditText e, String v) {
+        if (e != null) e.setText(v == null ? "" : v);
+    }
+
+    private void fillNames(List<EditText> rows, String joined, String hint, boolean advocate) {
+        if (joined == null || joined.trim().isEmpty() || rows.isEmpty()) return;
+        String[] parts = joined.split(",\\s*");
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i].trim();
+            if (p.isEmpty()) continue;
+            if (i > 0 && rows.get(rows.size() - 1).getText().length() > 0) {
+                if (advocate) addAdvocate();
+                else addNameRow((LinearLayout) rows.get(0).getParent().getParent(), rows, hint);
+            }
+            EditText row = rows.get(rows.size() - 1);
+            row.setText(p);
+            if (advocate) {                     // bring back the saved mobile number and visiting card
+                for (AdvocateStore.Adv sv : new AdvocateStore(this).list()) {
+                    if (sv.name.equalsIgnoreCase(p)) {
+                        setAdvocate(advs.get(advs.size() - 1), p, sv.mobile, sv.card);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private void prefill() {
+        final DiaryStore.HCase h = editing;
+        if (uploadCardView != null) uploadCardView.setVisibility(View.GONE);   // documents are added elsewhere
+        setChosen(kindText, courtKind, CHOOSE_COURT);
+        setChosen(courtNameText, courtName, "Select Court Type");
+        setChosen(caseTypeText, caseType, "Select Particular");
+        setChosen(curStatusText, curStatus, "Select Current Stage");
+        setChosen(nextStatusText, nextStatus, "Select Status");
+        setChosen(judgeText, judgeName, "Select Judge");
+        setChosen(subTypeText, subTypeVal, "Select Sub-case type");
+        if (cnrTitle != null) cnrTitle.setText(cnrHeading());
+        setText(titleEdit, h.caseTitle);
+        setText(regEdit, h.regDate);
+        setText(caseNoEdit, h.number);
+        setText(cnrId, h.cnr);
+        setText(filingEdit, h.filingNo.isEmpty() ? h.diaryNo : h.filingNo);
+        setText(filingDateEdit, h.filingDate);
+        setText(eFilingNoEdit, h.eFilingNo);
+        setText(eFilingDateEdit, h.eFilingDate);
+        setText(feeEdit, h.billTotal > 0 ? String.valueOf(h.billTotal) : "");
+        setText(feeNotesEdit, h.feeNotes);
+        setText(roomEdit, h.room);
+        setText(nextHearingEdit, h.next);
+        setText(notesEdit, h.notes);
+        setText(stationEdit, h.firStation);
+        setText(firNoEdit, h.firNo);
+        setText(firYearEdit, h.firYear);
+        setText(firDateEdit, h.firDate);
+        for (int i = 0; i < PRIORITIES.length; i++) {
+            if (PRIORITIES[i].equalsIgnoreCase(h.priority)) priority.setSelection(i);
+        }
+        if (!h.first.equals(h.caseTitle)) fillNames(petRows, h.first, "Enter Petitioner / First Party", false);
+        fillNames(resRows, h.second, "Enter Respondent / Opposite Party", false);
+        fillNames(advRows, h.opposingAdvocate, "", true);
+        if (!h.firSections.isEmpty()) {
+            String[] sec = h.firSections.split(",\\s*");
+            for (int i = 0; i < sec.length; i++) {
+                if (i > 0) addFirSectionRow();
+                firSecRows.get(firSecRows.size() - 1).setText(sec[i].trim());
+            }
+        }
+        if (!h.acts.isEmpty()) {
+            for (String line : h.acts.split("\n")) {
+                if (line.trim().isEmpty()) continue;
+                addActRow();
+                EditText[] pair = actRows.get(actRows.size() - 1);
+                int k = line.indexOf(" \u2013 ");
+                if (k >= 0) {
+                    pair[0].setText(line.substring(0, k).trim());
+                    pair[1].setText(line.substring(k + 3).trim());
+                } else {
+                    pair[0].setText(line.trim());
+                }
+            }
+        }
     }
 }

@@ -342,6 +342,12 @@ public class AllCasesActivity extends BaseActivity {
         return t;
     }
 
+    private void editCase(DiaryStore.HCase h) {
+        Intent i = new Intent(this, NewCaseActivity.class);
+        i.putExtra(NewCaseActivity.EXTRA_EDIT_CASE, h.id);
+        startActivity(i);
+    }
+
     private void openCase(DiaryStore.HCase h) {
         Intent i = new Intent(this, HearingsActivity.class);
         i.putExtra("id", h.id);
@@ -377,6 +383,11 @@ public class AllCasesActivity extends BaseActivity {
             default: break;
         }
 
+        final ImageView editIc = CaseViews.icon(this, R.drawable.ic_edit, AppTheme.accent(this), 22);
+        editIc.setPadding(dp(5), dp(5), dp(5), dp(5));
+        editIc.setContentDescription("Edit case");
+        editIc.setOnClickListener(v -> editCase(h));
+        c.topRightView(editIc);
         if (on("star")) {
             Set<String> s = stars();
             boolean starred = s.contains(h.id);
@@ -389,7 +400,12 @@ public class AllCasesActivity extends BaseActivity {
                 prefs.edit().putStringSet("stars", n).apply();
                 render();
             });
-            c.topRightView(star);
+            LinearLayout both = new LinearLayout(this);
+            both.setOrientation(LinearLayout.HORIZONTAL);
+            both.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            both.addView(editIc);
+            both.addView(star);
+            c.topRightView(both);
         }
 
         Date nh = nextHearing(h);
