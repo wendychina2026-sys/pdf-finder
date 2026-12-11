@@ -1193,9 +1193,15 @@ public class NewCaseActivity extends BaseActivity {
         firLock.setPadding(dp(4), dp(4), dp(4), dp(4));
         firLock.setContentDescription("Unlock FIR Details");
         firLock.setOnClickListener(v -> {
-            firUnlocked = true;
-            updateFirLock();
-            Toast.makeText(this, "FIR Details unlocked", Toast.LENGTH_SHORT).show();
+            if (firLocked()) {                           // locked: tap opens it
+                firUnlocked = true;
+                updateFirLock();
+                Toast.makeText(this, "FIR Details unlocked", Toast.LENGTH_SHORT).show();
+            } else {                                     // unlocked: tap locks again, after a confirm
+                PickerDialogs.confirm(this, "Lock FIR Details?",
+                        "Locking erases the police station, FIR number, year, sections and date. Continue?",
+                        "Lock & erase", this::lockAndEraseFir);
+            }
         });
         LinearLayout firHead = (LinearLayout) firSection.getChildAt(1);
         firHead.addView(firLock, firHead.getChildCount() - 1, new LinearLayout.LayoutParams(dp(32), dp(32)));
@@ -4082,7 +4088,11 @@ public class NewCaseActivity extends BaseActivity {
     private void updateFirLock() {
         if (firLock == null || firSection == null) return;
         boolean lk = firLocked();
-        firLock.setVisibility(lk ? View.VISIBLE : View.GONE);
+        boolean open = isCommercial() && firUnlocked;     // unlocked commercial card keeps an unlock icon
+        firLock.setImageResource(open ? R.drawable.ic_unlock : R.drawable.ic_lock);
+        firLock.setColorFilter(open ? 0xFF2E7D32 : RoundEdit.RED, android.graphics.PorterDuff.Mode.SRC_IN);
+        firLock.setContentDescription(open ? "Lock FIR Details" : "Unlock FIR Details");
+        firLock.setVisibility(lk || open ? View.VISIBLE : View.GONE);
         if (lk) {                                        // collapse an open card when it becomes locked
             View content = firSection.getChildAt(2);
             LinearLayout head = (LinearLayout) firSection.getChildAt(1);
@@ -4091,6 +4101,20 @@ public class NewCaseActivity extends BaseActivity {
                 head.getChildAt(head.getChildCount() - 1).setRotation(0f);
             }
         }
+    }
+
+    /** Lock the FIR card again and wipe everything typed in it. */
+    private void lockAndEraseFir() {
+        stationEdit.setText("");
+        firNoEdit.setText("");
+        firYearEdit.setText("");
+        firDateEdit.setText("");
+        firSecBox.removeAllViews();
+        firSecRows.clear();
+        addFirSectionRow();
+        firUnlocked = false;
+        updateFirLock();
+        Toast.makeText(this, "FIR Details locked, data erased", Toast.LENGTH_SHORT).show();
     }
 
     private LinearLayout section(int icon, String title, String sub, View content) {

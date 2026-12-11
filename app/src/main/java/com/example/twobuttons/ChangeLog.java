@@ -21,7 +21,7 @@ final class ChangeLog {
         new Entry("11 Dec 2026", "Case form: Suit type, vs title, FIR lock, edit case",
             "New Case: Sub-case type is now Suit type and sits under Case type, followed by Court name / type.",
             "Case Title is one box with a fixed \"vs\": first party, Enter, second party. Petitioner and respondent fill from it.",
-            "Commercial matters: the FIR Details card shows a lock and opens only after you tap it.",
+            "Commercial matters: the FIR Details card shows a lock and opens only after you tap it. Once open it shows an unlock icon; tapping it asks to confirm, then locks the card and erases the FIR data.",
             "Edit icon on cases (All Cases, Document Vault) opens the saved case; button reads Update Changes once something changed.",
             "e-Filing, Filing and Registration numbers accept only valid characters; Home Upcoming Cases lists cases from New Case."),
         new Entry("10 Dec 2026", "Card buttons: icons only",
