@@ -292,16 +292,48 @@ public class MainActivity extends BaseActivity {
 
         // 3. Upcoming: collapsible
         List<CaseItems.Item> up = CaseItems.upcoming(this);
+        List<DiaryStore.HCase> upDiary = CaseItems.upcomingDiary(this);
+        // one list, soonest first: [iso date, Item or HCase]
+        java.text.SimpleDateFormat isoFmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        List<Object[]> merged = new java.util.ArrayList<>();
+        for (CaseItems.Item it : up) merged.add(new Object[]{it.nextDate, it});
+        for (DiaryStore.HCase h : upDiary) merged.add(new Object[]{isoFmt.format(DiaryStore.parse(h.next)), h});
+        java.util.Collections.sort(merged, (a, b) -> ((String) a[0]).compareTo((String) b[0]));
         SectionCard upCard = new SectionCard(this)
                 .title("Upcoming Cases")
-                .subtitle(up.isEmpty() ? "Nothing ahead" : "Next hearing " + CaseItems.pretty(up.get(0).nextDate))
-                .count(up.size(), "Cases")
+                .subtitle(merged.isEmpty() ? "Nothing ahead" : "Next hearing " + CaseItems.pretty((String) merged.get(0)[0]))
+                .count(merged.size(), "Cases")
                 .empty("No upcoming cases", "Nothing is scheduled ahead.")
                 .collapsible(upcomingOpen);
-        for (int i = 0; i < Math.min(3, up.size()); i++) {
-            upCard.row(CaseViews.upcomingCard(this, up.get(i), this::refresh, true));
+        for (int i = 0; i < Math.min(3, merged.size()); i++) {
+            Object o = merged.get(i)[1];
+            if (o instanceof CaseItems.Item) {
+                upCard.row(CaseViews.upcomingCard(this, (CaseItems.Item) o, this::refresh, true));
+            } else {
+                final DiaryStore.HCase h = (DiaryStore.HCase) o;
+                String ini = h.title().trim().isEmpty() ? "?" : h.title().trim().substring(0, 1).toUpperCase();
+                View.OnClickListener open = v -> {
+                    Intent hi = new Intent(this, HearingsActivity.class);
+                    hi.putExtra("id", h.id);
+                    startActivity(hi);
+                };
+                upCard.row(new AppCard(this).compact()
+                        .avatarText(ini)
+                        .title(h.title())
+                        .subtitle(h.court)
+                        .line(h.number)
+                        .chip("Upcoming", AppCard.Tone.ACCENT)
+                        .footer(h.next, "Next hearing")
+                        .primary("Details", open)
+                        .onClick(open)
+                        .build());
+            }
         }
-        if (!up.isEmpty()) upCard.viewAll(v -> openList("upcoming"));
+        if (!merged.isEmpty()) {
+            upCard.viewAll(up.isEmpty()
+                    ? v -> startActivity(new Intent(this, AllCasesActivity.class))
+                    : v -> openList("upcoming"));
+        }
         sections.addView(upCard.build(), CaseViews.lp(this, 18, 0));
 
         showViewAll();

@@ -3821,6 +3821,22 @@ public class NewCaseActivity extends BaseActivity {
         return sb.toString().contentEquals(src.subSequence(st, en)) ? null : sb.toString();
     };
 
+    /** Digits only (no letters, no special characters): Filing and Registration/Case numbers. */
+    private static final InputFilter DIGITS = (src, st, en, dst, ds, de) -> {
+        StringBuilder sb = new StringBuilder();
+        for (int i = st; i < en; i++) {
+            char ch = src.charAt(i);
+            if (ch >= '0' && ch <= '9') sb.append(ch);
+        }
+        return sb.toString().contentEquals(src.subSequence(st, en)) ? null : sb.toString();
+    };
+
+    private void digitsOnly(EditText e) {
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.setFilters(new InputFilter[]{DIGITS});
+    }
+
     private void alnumCaps(EditText e) {
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -3840,7 +3856,7 @@ public class NewCaseActivity extends BaseActivity {
         EditText date = LegalUi.dmyInput(this, right, dateLabel, "");
         FieldStyle.hint(date, "Select Date");
         date.setOnClickListener(v -> PickerDialogs.calendar(this, pickTitle, date));
-        alnumCaps(num);
+        digitsOnly(num);                // used for Filing and Registration/Case numbers
         if (slash) slashInside(left, num, date);
         row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(150), LinearLayout.LayoutParams.WRAP_CONTENT);

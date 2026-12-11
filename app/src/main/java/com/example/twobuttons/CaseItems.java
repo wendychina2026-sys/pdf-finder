@@ -94,6 +94,23 @@ class CaseItems {
         return out;
     }
 
+    /** Diary cases (New Case page) with a next hearing date after today, soonest first. */
+    static List<DiaryStore.HCase> upcomingDiary(Context c) {
+        String today = todayIso();
+        SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        List<DiaryStore.HCase> out = new ArrayList<>();
+        for (DiaryStore.HCase h : new DiaryStore(c).cases()) {
+            if (h.completed) continue;
+            Date d = DiaryStore.parse(h.next);
+            if (d != null && iso.format(d).compareTo(today) > 0) out.add(h);
+        }
+        Collections.sort(out, (a, b) -> {
+            Date x = DiaryStore.parse(a.next), y = DiaryStore.parse(b.next);
+            return x.compareTo(y);
+        });
+        return out;
+    }
+
     /** nextDate is today. */
     static List<Item> today(Context c) {
         String today = todayIso();
