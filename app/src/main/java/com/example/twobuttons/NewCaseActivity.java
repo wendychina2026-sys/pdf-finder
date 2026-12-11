@@ -93,7 +93,7 @@ public class NewCaseActivity extends BaseActivity {
     private LinearLayout cnrCard, clientBox, actsBox, segAuto, segManual;
     private View progFill, progRest;
     private EditText cnrLookup, titleEdit, caseNoEdit, regEdit;
-    private EditText filingYearEdit, cnrId, filingEdit, feeEdit, feeNotesEdit;
+    private EditText filingDateEdit, cnrId, filingEdit, feeEdit, feeNotesEdit, eFilingNoEdit, eFilingDateEdit;
     private final List<EditText> petRows = new ArrayList<>();   // several petitioners
     private final List<EditText> resRows = new ArrayList<>();   // several respondents
     private final List<EditText> advRows = new ArrayList<>();   // several opposing advocates
@@ -102,7 +102,6 @@ public class NewCaseActivity extends BaseActivity {
     private TextView judgeText, curStatusText, nextStatusText;
     private EditText roomEdit, nextHearingEdit;
     private String subTypeVal = "";
-    private EditText caseYearEdit;
     private LinearLayout extraBox, idForm, idSection;
     private View extraHead;
     private TextView subTypeText;
@@ -865,10 +864,6 @@ public class NewCaseActivity extends BaseActivity {
         titleEdit = LegalUi.input(this, f, "Case Title*", "", TEXT);
         ((RoundEdit) titleEdit).setRequired(true);
         FieldStyle.hint(titleEdit, "Enter Case Title");
-        regEdit = LegalUi.dmyInput(this, f, "Registration Date*", "");
-        FieldStyle.hint(regEdit, "Select Date");
-        regEdit.setOnClickListener(v ->
-                PickerDialogs.calendar(this, "Select Registration Date", regEdit));
 
         f.addView(lbl("Case type*"));
         caseTypeText = dropdown(f, "Select Particular", v ->
@@ -886,7 +881,6 @@ public class NewCaseActivity extends BaseActivity {
         c.addView(f, lpTop(4));
 
         titleEdit.addTextChangedListener(watcher);
-        regEdit.addTextChangedListener(watcher);
         return c;
     }
 
@@ -980,9 +974,12 @@ public class NewCaseActivity extends BaseActivity {
         // case identifiers
         LinearLayout f1 = subForm();
         idForm = f1;
-        EditText[] fl = numberYear(f1, "Filing\\Diary number", "Year");
+        EditText[] ef = numberDate(f1, "e-Filing Number", "e-Filing Date", "Select e-Filing Date", false);
+        eFilingNoEdit = ef[0];
+        eFilingDateEdit = ef[1];
+        EditText[] fl = numberDate(f1, "Filing\\Diary number", "Filing Date", "Select Filing Date", true);
         filingEdit = fl[0];
-        filingYearEdit = fl[1];
+        filingDateEdit = fl[1];
         cnrId = LegalUi.input(this, f1, "CNR number", "", CAPS);
         f1.addView(lbl("Sub-case type"));
         subTypeText = dropdown(f1, "Select Sub-case type", v ->
@@ -991,14 +988,16 @@ public class NewCaseActivity extends BaseActivity {
                             subTypeVal = s;
                             setChosen(subTypeText, s, "Select Sub-case type");
                         }, null));
-        EditText[] cn = numberYear(f1, "Case No.*", "Case year");
+        EditText[] cn = numberDate(f1, "Registration/Case Number*", "Registration/Case Date*", "Select Registration/Case Date", true);
         caseNoEdit = cn[0];
-        caseYearEdit = cn[1];
+        regEdit = cn[1];
+        ((RoundEdit) regEdit).setRequired(true);
+        regEdit.addTextChangedListener(watcher);
         ((RoundEdit) caseNoEdit).setRequired(true);
-        FieldStyle.hint(caseNoEdit, "Case No.");
+        FieldStyle.hint(caseNoEdit, "Registration/Case Number");
         caseNoEdit.addTextChangedListener(watcher);
         idSection = section(R.drawable.ic_tag, "Case identifiers",
-                "Filing\\Diary no. and year, CNR, sub-case type, case no. and year", f1);
+                "e-Filing, Filing\\Diary, CNR, sub-case type, registration/case no. and date", f1);
         extra.addView(idSection);
 
         // parties
@@ -3792,6 +3791,39 @@ public class NewCaseActivity extends BaseActivity {
         return new EditText[]{num, year};
     }
 
+    /** Number box, "/" and a date box (dd/MM/yyyy picker, like the old Registration Date) side by side. */
+    private EditText[] numberDate(LinearLayout parent, String numLabel, String dateLabel, String pickTitle, boolean slash) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        EditText num = LegalUi.text(this, left, numLabel, "");
+        EditText date = LegalUi.dmyInput(this, right, dateLabel, "");
+        FieldStyle.hint(date, "Select Date");
+        date.setOnClickListener(v -> PickerDialogs.calendar(this, pickTitle, date));
+        row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (slash) {
+            TextView sl = CaseViews.text(this, "/", 20, AppTheme.text(this), true);
+            sl.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(22), dp(52));
+            slp.gravity = Gravity.BOTTOM;
+            slp.bottomMargin = dp(10);
+            row.addView(sl, slp);
+        }
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(slash ? 150 : 160), LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.leftMargin = slash ? 0 : dp(10);
+        row.addView(right, rlp);
+        parent.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return new EditText[]{num, date};
+    }
+
+    private static String yearOf(String dmy) {
+        return dmy != null && dmy.length() >= 4 ? dmy.substring(dmy.length() - 4) : "";
+    }
+
     private LinearLayout subForm() {
         LinearLayout f = LegalUi.form(this);
         f.setPadding(dp(16), 0, dp(16), dp(14));
@@ -4031,10 +4063,10 @@ public class NewCaseActivity extends BaseActivity {
         clientSideInvalid(clientRole.isEmpty());
         if (clientRole.isEmpty()) m.add("My client is");
         if (noTitle) m.add("Case Title");
-        if (noReg) m.add("Registration Date");
+        if (noReg) m.add("Registration/Case Date");
         if (courtName.isEmpty()) m.add("Court name / type");
         if (caseType.isEmpty()) m.add("Case type");
-        if (noNo) m.add("Case No.");
+        if (noNo) m.add("Registration/Case Number");
         return m;
     }
 
@@ -4045,14 +4077,15 @@ public class NewCaseActivity extends BaseActivity {
         line(sb, "Client", cl == null ? "" : cl.name);
         line(sb, "Referred by", referredBy);
         line(sb, "Case title", LegalUi.str(titleEdit));
-        line(sb, "Registration date", LegalUi.str(regEdit));
         line(sb, "Court name / type", courtName);
         line(sb, "Case type", caseType);
-        line(sb, "Case no.", LegalUi.str(caseNoEdit));
+        line(sb, "Registration/Case no.", LegalUi.str(caseNoEdit));
+        line(sb, "Registration/Case date", LegalUi.str(regEdit));
         line(sb, "CNR", cnrValue());
         line(sb, "Filing\\Diary no.", LegalUi.str(filingEdit));
-        line(sb, "Filing\\Diary year", LegalUi.str(filingYearEdit));
-        line(sb, "Case year", LegalUi.str(caseYearEdit));
+        line(sb, "Filing date", LegalUi.str(filingDateEdit));
+        line(sb, "e-Filing no.", LegalUi.str(eFilingNoEdit));
+        line(sb, "e-Filing date", LegalUi.str(eFilingDateEdit));
         line(sb, "Petitioner / Plaintiff / First Party", names(petRows));
         line(sb, "Respondent / Defendant / Opposite Party", names(resRows));
         line(sb, "Opposing advocate", names(advRows));
@@ -4087,7 +4120,7 @@ public class NewCaseActivity extends BaseActivity {
     private void create() {
         List<String> m = missing();
         if (!m.isEmpty()) {
-            if (m.contains("Case No.")) openIdentifiers();
+            if (m.contains("Registration/Case Number") || m.contains("Registration/Case Date")) openIdentifiers();
             Toast.makeText(this, "Required: " + android.text.TextUtils.join(", ", m),
                     Toast.LENGTH_LONG).show();
             return;
@@ -4121,9 +4154,12 @@ public class NewCaseActivity extends BaseActivity {
         c.cnr = cnrValue();
         c.filingNo = LegalUi.str(filingEdit);
         c.diaryNo = c.filingNo;                 // one shared Filing\\Diary number and year
-        c.filingYear = LegalUi.str(filingYearEdit);
+        c.filingDate = LegalUi.str(filingDateEdit);
+        c.filingYear = yearOf(c.filingDate);
         c.diaryYear = c.filingYear;
-        c.caseYear = LegalUi.str(caseYearEdit);
+        c.caseYear = yearOf(c.regDate);
+        c.eFilingNo = LegalUi.str(eFilingNoEdit);
+        c.eFilingDate = LegalUi.str(eFilingDateEdit);
         c.billTotal = LegalUi.num(feeEdit);
         c.feeNotes = LegalUi.str(feeNotesEdit);
         c.judge = judgeName;
