@@ -18,6 +18,9 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("12 Dec 2026", "Superdari Application on Applications",
+            "The list that opens after picking Applications (Bail / Interim / Exemption) now has three options: Order 5 Rule 20, Superdari Application under Sec 497 BNSS, or Other application.",
+            "Works everywhere a category is chosen; the saved category shows e.g. Applications (Bail / Interim / Exemption) › Superdari Application under Sec 497 BNSS."),
         new Entry("11 Dec 2026", "Case form: Suit type, vs title, FIR lock, edit case",
             "New Case: Sub-case type is now Suit type and sits under Case type, followed by Court name / type.",
             "Case Title is one box with a fixed \"vs\": first party, Enter, second party. Petitioner and respondent fill from it.",
