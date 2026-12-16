@@ -18,6 +18,8 @@ final class ChangeLog {
     private ChangeLog() {}
 
     static final Entry[] ENTRIES = {
+        new Entry("16 Dec 2026", "Search text carries into Add New Category / Stage",
+            "In Document Category and Stage lists, if you type a search that is not in the list and tap Add New Category / Add New Stage, the typed text is filled into the name box automatically."),
         new Entry("12 Dec 2026", "Superdari Application on Applications",
             "The list that opens after picking Applications (Bail / Interim / Exemption) now has three options: Order 5 Rule 20, Superdari Application under Sec 497 BNSS, or Other application.",
             "Works everywhere a category is chosen; the saved category shows e.g. Applications (Bail / Interim / Exemption) › Superdari Application under Sec 497 BNSS."),

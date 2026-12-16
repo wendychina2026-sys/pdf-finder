@@ -611,7 +611,7 @@ final class PickerDialogs {
         final Runnable[] fill = new Runnable[1];
         if (onAdd != null) {
             root.addView(addCard(a, addLabel, () -> customName(a, addLabel, addFieldLabel + "*",
-                    "Enter name", "Name is required", s -> {
+                    "Enter name", "Name is required", search.getText().toString().trim(), "Add", s -> {
                         if (hasName(items, s, null)) {
                             Toast.makeText(a, "\"" + s + "\" already exists", Toast.LENGTH_SHORT).show();
                             return;
@@ -755,7 +755,7 @@ final class PickerDialogs {
         final Runnable[] fill = new Runnable[1];
 
         root.addView(addCard(a, "Add New " + N, () -> customName(a, "Add New " + N, N + " Name*",
-                "Enter " + n + " name", N + " name is required", s -> {
+                "Enter " + n + " name", N + " name is required", search.getText().toString().trim(), "Add", s -> {
                     if (hasName(source.get(), s, null)) {
                         Toast.makeText(a, "\"" + s + "\" already exists", Toast.LENGTH_SHORT).show();
                         return;
